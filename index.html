@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Sprint Task Tracker</title>
+<title>Task Tracker</title>
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;1,9..40,300&display=swap" rel="stylesheet">
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -15,9 +15,9 @@
   --text:#111827;
   --text2:#4b5563;
   --text3:#6b7280;
-  --ink:#111827;
+  --ink:#222d44;
   --ink-inv:#f8f9fa;
-  --lime:#10b981;
+  --lime:#5b756d;
   --a-dark:#111827;
   --b-mint:#d1fae5;
   --b-text:#0f7665;
@@ -258,7 +258,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min
 <!-- LOGIN -->
 <div id="login-screen">
   <div class="login-box">
-    <div class="login-logo">Sprint Tracker</div>
+    <div class="login-logo">Task Tracker</div>
     <h1>Welcome<br>back.</h1>
     <p>Sign in to manage your tasks.</p>
     <div class="login-field">
@@ -277,7 +277,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min
 <!-- APP -->
 <div id="app">
   <nav class="nav">
-    <span class="nav-brand">Sprint <em>Tracker</em></span>
+    <span class="nav-brand">Task <em>Tracker</em></span>
     <div class="nav-spacer"></div>
     <div class="nav-user">
       <div class="nav-avatar" id="nav-av">?</div>
@@ -620,15 +620,21 @@ function renderSubs(taskId, subs) {
     return; 
   }
 
-  el.innerHTML = subs.map(s => `
-    <div class="sub-item">
-      <input type="checkbox" class="sub-cb" ${s.is_done?'checked':''} ${canEdit?'':'disabled'}
-             onchange="toggleSub(${s.id},${taskId},this)">
-      <label class="sub-label ${s.is_done?'done-lbl':''}">${esc(s.label)}</label>
-      ${canEdit ? `<button class="sub-delete" onclick="deleteSubTask(${s.id}, ${taskId}); event.stopImmediatePropagation()">×</button>` : ''}
-    </div>`).join('');
-}
+  el.innerHTML = subs.map(s => {
+    // Cast to number to handle "0" vs 0 vs 1
+    const isDone = Number(s.is_done) === 1;
 
+    return `
+      <div class="sub-item">
+        <input type="checkbox" class="sub-cb" 
+               ${isDone ? 'checked' : ''} 
+               ${canEdit ? '' : 'disabled'}
+               onchange="toggleSub(${s.id}, ${taskId}, this)">
+        <label class="sub-label ${isDone ? 'done-lbl' : ''}">${esc(s.label)}</label>
+        ${canEdit ? `<button class="sub-delete" onclick="deleteSubTask(${s.id}, ${taskId}); event.stopPropagation()">×</button>` : ''}
+      </div>`;
+  }).join('');
+}
 async function addSubTask(taskId) {
   const input = document.getElementById('newsub-' + taskId);
   const label = input.value.trim();
@@ -654,7 +660,8 @@ async function addSubTask(taskId) {
 async function toggleSub(subId, taskId, cb) {
   const val = cb.checked ? 1 : 0;
   await fetch(API + 'subtasks.php?id=' + subId, {
-    method:'PUT', headers:{'Content-Type':'application/json'},
+    method:'PUT', 
+    headers:{'Content-Type':'application/json'},
     body: JSON.stringify({is_done: val})
   });
 
@@ -662,6 +669,10 @@ async function toggleSub(subId, taskId, cb) {
   if (task) {
     task.sub_done = parseInt(task.sub_done || 0) + (val ? 1 : -1);
   }
+  
+  // Visually toggle the strikethrough immediately
+  const label = cb.nextElementSibling;
+  if (label) label.classList.toggle('done-lbl', cb.checked);
 
   updateTaskMeta(taskId);
   showToast(val ? 'Sub-task done ✓' : 'Sub-task reopened');
