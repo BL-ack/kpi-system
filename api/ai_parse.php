@@ -14,24 +14,28 @@ if (!$userText) {
     exit;
 }
 
+$today = date('Y-m-d');
+
 // Your provided Key
 $apiKey = "AIzaSyDaBLU6DlnXCUL_DcYApEbiMU9Wu9e80yo";
 $url = "https://generativelanguage.googleapis.com/v1/models/gemini-2.5-flash-lite:generateContent?key=" . $apiKey;
 
-$prompt = "Convert this task description into a structured JSON object. 
+$prompt = "Convert this task into a structured JSON object.
+Break the task into 3-5 logical, actionable subtasks.
+Current Date: $today.
 Context: Owners are 'A' (Backend/AI) or 'B' (Ops/Reporting). 
-Priorities are 'high', 'med', or 'low'.
+
 Text: \"$userText\"
 
-Return ONLY a raw JSON object. Do not include markdown formatting.
-Format:
+Return ONLY JSON:
 {
   \"name\": \"Short title\",
   \"owner\": \"A or B\",
   \"priority\": \"high/med/low\",
-  \"category\": \"Single word category\",
+  \"category\": \"Category Name\",
   \"scope\": \"Detailed description\",
-  \"subtasks\": [\"task 1\", \"task 2\", \"task 3\"]
+  \"due_date\": \"YYYY-MM-DD or null\",
+  \"subtasks\": [\"Actionable step 1\", \"Actionable step 2\", \"Actionable step 3\"]
 }";
 
 $data = ["contents" => [["parts" => [["text" => $prompt]]]]];
