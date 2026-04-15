@@ -441,12 +441,38 @@ function renderOwnerChart(ownerCode) {
 
 // ── RENDER ───────────────────────────────────────────────────────────────────
 function filteredTasks(owner) {
+  const now = new Date();
+  const curYear  = now.getFullYear();
+  const curMonth = now.getMonth(); // 0-indexed
+
   return allTasks.filter(t => {
     if (t.owner !== owner) return false;
+
+    // ── Current-month filter ──────────────────────────────────────────────
+    // Show task if: due_date is in current month OR created_at is in current month
+    // Tasks with no due_date and no created_at are excluded unless they are
+    // in-progress — those bubble up always so nothing gets silently lost.
+    const isCurrentMonth = (() => {
+      if (t.due_date) {
+        const d = new Date(t.due_date);
+        if (d.getFullYear() === curYear && d.getMonth() === curMonth) return true;
+      }
+      if (t.created_at) {
+        const d = new Date(t.created_at);
+        if (d.getFullYear() === curYear && d.getMonth() === curMonth) return true;
+      }
+      // Always surface in-progress tasks regardless of date
+      if (t.status === 'inprog') return true;
+      return false;
+    })();
+
+    if (!isCurrentMonth) return false;
+    // ──────────────────────────────────────────────────────────────────────
+
     if (activeFilter === 'all') return true;
-    if (['high','med','low'].includes(activeFilter))     return t.priority === activeFilter;
-    if (['todo','inprog','done'].includes(activeFilter)) return t.status   === activeFilter;
-    if (allOwners.some(o => o.owner_code === activeFilter)) return t.owner === activeFilter;
+    if (['high','med','low'].includes(activeFilter))        return t.priority === activeFilter;
+    if (['todo','inprog','done'].includes(activeFilter))    return t.status   === activeFilter;
+    if (allOwners.some(o => o.owner_code === activeFilter)) return t.owner   === activeFilter;
     return true;
   });
 }
@@ -1287,7 +1313,22 @@ function mvTaskPill(t, mode) {
 }
 
 // ── INIT ──────────────────────────────────────────────────────────────────────
-checkSession();
+
+// Auto-refresh when the month rolls over (midnight detection)
+function scheduleMidnightRefresh() {
+  const now  = new Date();
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 5);
+  // +5 seconds past midnight so the server date is definitely in the new month
+  const msUntilMidnight = next - now;
+  setTimeout(() => {
+    // Full reload: clears allTasks, re-fetches everything, re-renders with new month filter
+    loadTasks();
+    showToast('🗓️ New month — refreshed!');
+    scheduleMidnightRefresh(); // reschedule for the next midnight
+  }, msUntilMidnight);
+}
+
+checkSession().then(() => scheduleMidnightRefresh());
 </script>
 </body>
 </html>
