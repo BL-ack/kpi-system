@@ -808,15 +808,21 @@ function pendingSubtaskEdit(idx, val) {
 function pendingSubtaskSetOwner(idx, code) {
   if (!window.pendingSubtasks) return;
   const s = window.pendingSubtasks[idx];
-  const current = typeof s === 'object' ? s.owner : null;
-  // Toggle off if clicking the already-active owner — cycle to next
-  const newOwner = current === code
-    ? (selectedOwners.find(c => c !== code) || code)
-    : code;
-  if (typeof s === 'object') {
-    s.owner = newOwner;
+  
+  // Ensure the subtask is an object with an owners array
+  if (typeof s !== 'object') {
+    window.pendingSubtasks[idx] = { label: s, owners: [code] };
   } else {
-    window.pendingSubtasks[idx] = { label: s, owner: newOwner };
+    // Initialize owners array if it doesn't exist (legacy support)
+    if (!s.owners) s.owners = s.owner ? [s.owner] : [];
+    
+    if (s.owners.includes(code)) {
+      // Toggle off: remove if more than one owner exists, or just allow empty
+      s.owners = s.owners.filter(c => c !== code);
+    } else {
+      // Toggle on: add to array
+      s.owners.push(code);
+    }
   }
   updateSubtaskPreview();
 }
@@ -828,14 +834,62 @@ function pendingSubtaskDelete(idx) {
   }
 }
 
+function updateSubtaskPreview() {
+  const subs = window.pendingSubtasks || [];
+  const list = document.getElementById('subtask-preview-list');
+  const multi = selectedOwners && selectedOwners.length > 1;
+
+  if (!subs.length) {
+    list.innerHTML = '';
+    return;
+  }
+
+  list.innerHTML = subs.map((s, i) => {
+    const label = typeof s === 'object' ? s.label : s;
+    // Get the array of owners for this specific subtask
+    const currentSubOwners = typeof s === 'object' ? (s.owners || (s.owner ? [s.owner] : [])) : [];
+
+    let ownerChips = '';
+    if (multi) {
+      ownerChips = `<div class="ps-owner-toggle" data-idx="${i}">` +
+        selectedOwners.map(code => {
+          const o = allOwners.find(x => x.owner_code === code);
+          const name = o ? o.name : code;
+          // Check if this specific owner code is in this subtask's list
+          const active = currentSubOwners.includes(code);
+          return `<button type="button" class="ps-owner-chip${active ? ' on' : ''}"
+            onclick="pendingSubtaskSetOwner(${i}, '${esc(code)}')"
+            title="Assign to ${esc(name)}">${esc(name)}</button>`;
+        }).join('') +
+      `</div>`;
+    }
+
+    return `
+    <div class="preview-sub-item" draggable="true" data-ps-idx="${i}">
+      <span class="ps-handle">⠿</span>
+      <span class="ps-check">⬜</span>
+      <input class="ps-input" value="${esc(label)}" onchange="pendingSubtaskEdit(${i}, this.value)">
+      ${ownerChips}
+      <button class="ps-del" onclick="pendingSubtaskDelete(${i})">×</button>
+    </div>
+  `}).join('');
+
+  attachPreviewDrag(list);
+}
+
+
 function pendingSubtaskAdd() {
   const inp = document.getElementById('ps-new-input');
   const val = inp.value.trim();
   if (!val) return;
   window.pendingSubtasks = window.pendingSubtasks || [];
-  // Default new subtask to first selected owner
-  const defaultOwner = selectedOwners && selectedOwners.length > 0 ? selectedOwners[0] : null;
-  window.pendingSubtasks.push({ label: val, owner: defaultOwner });
+  
+  // Default new subtask to ALL currently selected owners in the modal
+  window.pendingSubtasks.push({ 
+    label: val, 
+    owners: [...selectedOwners] 
+  });
+  
   inp.value = '';
   updateSubtaskPreview();
   document.getElementById('ps-new-input').focus();
@@ -937,6 +991,7 @@ document.getElementById('modal-save').onclick = async () => {
   const status   = document.getElementById('m-status').value;
   const due_date = document.getElementById('m-due').value || null;
   const subs     = window.pendingSubtasks || [];
+  
 
   if (!name || !scope || !category) { showToast('Fill in all required fields'); return; }
   if (!selectedOwners.length) { showToast('Please select at least one owner'); return; }
@@ -960,14 +1015,19 @@ document.getElementById('modal-save').onclick = async () => {
 
   // Group subtasks by their assigned owner
   // Each entry in subs is {label, owner} (owner may be null in single-owner mode)
+// Group subtasks by their assigned owners (can be in multiple groups now)
   const ownerSubsMap = {};
   owners.forEach(code => { ownerSubsMap[code] = []; });
 
   subs.forEach(s => {
     const label = typeof s === 'object' ? s.label : s;
-    const code  = typeof s === 'object' && s.owner ? s.owner : owners[0];
-    if (ownerSubsMap[code] !== undefined) ownerSubsMap[code].push(label);
-    else ownerSubsMap[owners[0]].push(label); // fallback
+    const subOwners = typeof s === 'object' ? (s.owners || [s.owner]) : [owners[0]];
+    
+    subOwners.forEach(code => {
+      if (ownerSubsMap[code] !== undefined) {
+        ownerSubsMap[code].push(label);
+      }
+    });
   });
 
   showToast(multi ? `Creating tasks for ${owners.length} owners…` : 'Saving task…');
