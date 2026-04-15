@@ -194,6 +194,324 @@
   transition: opacity .15s;
 }
 .ps-add-btn:hover { opacity: .8; }
+
+/* ── Owner chip multi-picker ────────────────────────── */
+.owner-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text2);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all .15s;
+  user-select: none;
+}
+.owner-chip:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+.owner-chip.on {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+.owner-chip.on::before {
+  content: '✓ ';
+  font-size: 11px;
+}
+
+/* ── Per-subtask owner toggle chips ─────────────────── */
+.ps-owner-toggle {
+  display: flex;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.ps-owner-chip {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text3);
+  cursor: pointer;
+  transition: all .12s;
+  white-space: nowrap;
+  font-family: 'DM Sans', sans-serif;
+  line-height: 1.6;
+}
+.ps-owner-chip:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+.ps-owner-chip.on {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+
+/* ── Nav tabs ───────────────────────────────────────── */
+.nav-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 1.5rem;
+  background: var(--surface2);
+  border-radius: 999px;
+  padding: 3px;
+  border: 1px solid var(--border);
+}
+.nav-tab {
+  padding: 5px 16px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  font-family: 'Syne', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text3);
+  cursor: pointer;
+  transition: all .15s;
+  letter-spacing: .02em;
+}
+.nav-tab:hover { color: var(--text); }
+.nav-tab.on {
+  background: var(--ink);
+  color: #fff;
+}
+
+/* ── Month view nav ─────────────────────────────────── */
+.month-nav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.month-nav-btn {
+  padding: 7px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text2);
+  cursor: pointer;
+  transition: all .15s;
+}
+.month-nav-btn:hover { background: var(--surface2); border-color: var(--ink); color: var(--ink); }
+.month-nav-label {
+  font-family: 'Syne', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  min-width: 140px;
+  text-align: center;
+}
+
+/* ── Month blocks ───────────────────────────────────── */
+#month-content {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.mv-month-block {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  transition: box-shadow .15s;
+}
+.mv-month-block:hover { box-shadow: var(--shadow); }
+.mv-month-block.mv-current {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+.mv-month-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  background: var(--surface2);
+  border-bottom: 1px solid var(--border);
+}
+.mv-month-block.mv-current .mv-month-hd {
+  background: var(--ink);
+}
+.mv-month-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mv-now-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--lime);
+  flex-shrink: 0;
+}
+.mv-month-name {
+  font-family: 'Syne', sans-serif;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--text);
+  letter-spacing: -.01em;
+}
+.mv-month-block.mv-current .mv-month-name { color: #fff; }
+.mv-month-year {
+  font-family: 'Syne', sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text3);
+}
+.mv-month-block.mv-current .mv-month-year { color: #666; }
+
+.mv-month-stats {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.mv-stat {
+  font-size: 12px;
+  color: var(--text3);
+}
+.mv-month-block.mv-current .mv-stat { color: #777; }
+.mv-stat-num {
+  font-family: 'Syne', sans-serif;
+  font-weight: 700;
+  color: var(--text);
+}
+.mv-month-block.mv-current .mv-stat-num { color: var(--lime); }
+
+/* Progress bar */
+.mv-progress-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.mv-progress-track {
+  flex: 1;
+  height: 5px;
+  background: var(--surface2);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.mv-progress-fill {
+  height: 100%;
+  background: var(--low);
+  border-radius: 10px;
+  transition: width .5s ease;
+}
+.mv-progress-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text3);
+  white-space: nowrap;
+  min-width: 52px;
+  text-align: right;
+}
+
+/* Sections */
+.mv-sections {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+}
+.mv-section {
+  padding: 14px 18px;
+  border-right: 1px solid var(--border);
+}
+.mv-section:last-child { border-right: none; }
+.mv-section-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--text3);
+  margin-bottom: 10px;
+}
+.mv-section-count {
+  font-family: 'Syne', sans-serif;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+}
+.mv-empty-note {
+  font-size: 12px;
+  color: var(--text3);
+  font-style: italic;
+  padding: 4px 0;
+}
+
+/* Task pills grid */
+.mv-task-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.mv-task-pill {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  font-size: 12px;
+  transition: background .12s;
+}
+.mv-task-pill:hover { background: var(--surface); }
+.mv-task-pill.mvp-done {
+  opacity: .6;
+  background: var(--low-bg);
+  border-color: #8CD4A8;
+}
+.mv-task-pill.mvp-inprog {
+  background: var(--med-bg);
+  border-color: #FFCC88;
+}
+.mvp-pri { font-size: 10px; flex-shrink: 0; }
+.mvp-name {
+  flex: 1;
+  font-family: 'Syne', sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.mvp-owner {
+  font-size: 10px;
+  color: var(--text3);
+  white-space: nowrap;
+  padding: 1px 6px;
+  background: var(--surface2);
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.mvp-status { font-size: 11px; flex-shrink: 0; }
+
+@media(max-width: 640px) {
+  .mv-sections { grid-template-columns: 1fr; }
+  .mv-section { border-right: none; border-bottom: 1px solid var(--border); }
+  .mv-section:last-child { border-bottom: none; }
+  .nav-tabs { margin-left: .75rem; }
+}
 </style>
 </head>
 <body>
@@ -221,6 +539,10 @@
 <div id="app">
   <nav class="nav">
     <span class="nav-brand">Task <em>Tracker</em></span>
+    <div class="nav-tabs" id="nav-tabs">
+      <button class="nav-tab on" data-view="tasks">Tasks</button>
+      <button class="nav-tab" data-view="month">Month</button>
+    </div>
     <div class="nav-spacer"></div>
     <div class="nav-user">
       <div class="nav-avatar" id="nav-av">?</div>
@@ -230,6 +552,9 @@
   </nav>
 
   <div class="main">
+
+    <!-- ── TASKS VIEW ────────────────────────────── -->
+    <div id="view-tasks">
     <div class="page-header">
       <div>
         <h1>Task <em>Tracker</em></h1>
@@ -275,6 +600,21 @@
     <!-- OWNER BLOCKS (split view - rendered dynamically) -->
     <div id="owners-container"></div>
     <div class="empty-state" id="no-results" style="display:none">No tasks match the selected filter.</div>
+    </div><!-- /view-tasks -->
+
+    <!-- ── MONTH VIEW ────────────────────────────── -->
+    <div id="view-month" style="display:none;">
+      <div class="page-header">
+        <div><h1>Month <em>View</em></h1></div>
+        <div class="month-nav">
+          <button class="month-nav-btn" id="mv-prev">← Prev</button>
+          <span class="month-nav-label" id="mv-label">—</span>
+          <button class="month-nav-btn" id="mv-next">Next →</button>
+        </div>
+      </div>
+      <div id="month-content"></div>
+    </div><!-- /view-month -->
+
   </div>
 </div>
 
@@ -291,8 +631,9 @@
     <hr style="margin-bottom: 20px; border: 0; border-top: 1px solid var(--border); opacity: 0.5;">
     <div class="form-2col">
       <div class="form-row">
-        <label>Owner</label>
-        <select id="m-owner"><!-- populated dynamically --></select>
+        <label>Owner <span id="m-owner-hint" style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--text3);font-size:10px;margin-left:4px;">— select one or more</span></label>
+        <div id="m-owner-chips" style="display:flex;flex-wrap:wrap;gap:7px;margin-top:2px;"></div>
+        <input type="hidden" id="m-owner">
       </div>
       <div class="form-row">
         <label>Priority</label>
@@ -383,6 +724,8 @@ async function showApp() {
   await loadOwners();
   setupFilters();
   populateOwnerSelect();
+  initViewSwitcher();
+  initMonthView();
   await loadTasks();
 }
 
@@ -423,10 +766,57 @@ function buildOwnerBlocks() {
   `).join('');
 }
 
+// ── OWNER CHIP MULTI-PICKER ──────────────────────────────────────────────────
+// Tracks which owner codes are currently selected in the modal
+let selectedOwners = [];
+
 function populateOwnerSelect() {
-  const sel = document.getElementById('m-owner');
-  sel.innerHTML = allOwners.map(o => `<option value="${esc(o.owner_code)}">${esc(o.name)}</option>`).join('');
-  if (!sel.options.length) sel.innerHTML = '<option value="A">A</option><option value="B">B</option>';
+  renderOwnerChips();
+}
+
+function renderOwnerChips(preselect) {
+  const wrap = document.getElementById('m-owner-chips');
+  if (!wrap) return;
+
+  // On first render or explicit preselect, set selectedOwners
+  if (preselect !== undefined) {
+    selectedOwners = Array.isArray(preselect) ? preselect : [preselect];
+  } else if (!selectedOwners.length && allOwners.length) {
+    selectedOwners = [allOwners[0].owner_code];
+  }
+
+  const owners = allOwners.length ? allOwners : [{ owner_code:'A', name:'A' },{ owner_code:'B', name:'B' }];
+
+  wrap.innerHTML = owners.map(o => {
+    const on = selectedOwners.includes(o.owner_code);
+    return `<button type="button"
+      class="owner-chip${on ? ' on' : ''}"
+      data-code="${esc(o.owner_code)}"
+      onclick="toggleOwnerChip('${esc(o.owner_code)}')"
+    >${esc(o.name)}</button>`;
+  }).join('');
+
+  // sync hidden input (comma-separated for reference)
+  document.getElementById('m-owner').value = selectedOwners.join(',');
+
+  // Update subtask preview split hint
+  updateSubtaskPreview();
+}
+
+function toggleOwnerChip(code) {
+  const isEdit = !!document.getElementById('m-id').value;
+  if (isEdit) {
+    // In edit mode, only one owner at a time
+    selectedOwners = [code];
+  } else {
+    if (selectedOwners.includes(code)) {
+      if (selectedOwners.length === 1) return; // must keep at least one
+      selectedOwners = selectedOwners.filter(c => c !== code);
+    } else {
+      selectedOwners.push(code);
+    }
+  }
+  renderOwnerChips(selectedOwners);
 }
 
 // ── FILTERS ─────────────────────────────────────────────────────────────────
@@ -869,31 +1259,73 @@ async function changeStatus(id, sel) {
 }
 
 // ── EDITABLE SUBTASK PREVIEW IN MODAL ────────────────────────────────────────
+// pendingSubtasks is now [{label, owner}] where owner may be null (single-owner mode)
+
 function updateSubtaskPreview() {
   const subs = window.pendingSubtasks || [];
   const list = document.getElementById('subtask-preview-list');
+  const multi = selectedOwners && selectedOwners.length > 1;
 
   if (!subs.length) {
     list.innerHTML = '';
     return;
   }
 
-  list.innerHTML = subs.map((s, i) => `
+  list.innerHTML = subs.map((s, i) => {
+    const label = typeof s === 'object' ? s.label : s;
+    const ownerCode = typeof s === 'object' ? s.owner : null;
+
+    // Build owner toggle chips — only shown when multi-owner mode
+    let ownerChips = '';
+    if (multi) {
+      ownerChips = `<div class="ps-owner-toggle" data-idx="${i}">` +
+        selectedOwners.map(code => {
+          const o = allOwners.find(x => x.owner_code === code);
+          const name = o ? o.name : code;
+          const active = ownerCode === code;
+          return `<button type="button" class="ps-owner-chip${active ? ' on' : ''}"
+            onclick="pendingSubtaskSetOwner(${i}, '${esc(code)}')"
+            title="Assign to ${esc(name)}">${esc(name)}</button>`;
+        }).join('') +
+      `</div>`;
+    }
+
+    return `
     <div class="preview-sub-item" draggable="true" data-ps-idx="${i}">
       <span class="ps-handle" title="Drag to reorder">⠿</span>
       <span class="ps-check">⬜</span>
-      <input class="ps-input" value="${esc(s)}" data-ps-idx="${i}"
+      <input class="ps-input" value="${esc(label)}" data-ps-idx="${i}"
              onchange="pendingSubtaskEdit(${i}, this.value)"
              onblur="pendingSubtaskEdit(${i}, this.value)">
+      ${ownerChips}
       <button class="ps-del" onclick="pendingSubtaskDelete(${i})" title="Remove">×</button>
     </div>
-  `).join('');
+  `}).join('');
 
   attachPreviewDrag(list);
 }
 
 function pendingSubtaskEdit(idx, val) {
-  if (window.pendingSubtasks) window.pendingSubtasks[idx] = val;
+  if (!window.pendingSubtasks) return;
+  const s = window.pendingSubtasks[idx];
+  if (typeof s === 'object') s.label = val;
+  else window.pendingSubtasks[idx] = { label: val, owner: selectedOwners[0] || null };
+}
+
+function pendingSubtaskSetOwner(idx, code) {
+  if (!window.pendingSubtasks) return;
+  const s = window.pendingSubtasks[idx];
+  const current = typeof s === 'object' ? s.owner : null;
+  // Toggle off if clicking the already-active owner — cycle to next
+  const newOwner = current === code
+    ? (selectedOwners.find(c => c !== code) || code)
+    : code;
+  if (typeof s === 'object') {
+    s.owner = newOwner;
+  } else {
+    window.pendingSubtasks[idx] = { label: s, owner: newOwner };
+  }
+  updateSubtaskPreview();
 }
 
 function pendingSubtaskDelete(idx) {
@@ -908,7 +1340,9 @@ function pendingSubtaskAdd() {
   const val = inp.value.trim();
   if (!val) return;
   window.pendingSubtasks = window.pendingSubtasks || [];
-  window.pendingSubtasks.push(val);
+  // Default new subtask to first selected owner
+  const defaultOwner = selectedOwners && selectedOwners.length > 0 ? selectedOwners[0] : null;
+  window.pendingSubtasks.push({ label: val, owner: defaultOwner });
   inp.value = '';
   updateSubtaskPreview();
   document.getElementById('ps-new-input').focus();
@@ -968,10 +1402,10 @@ function clearModalFields() {
   document.getElementById('m-due').value      = '';
   document.getElementById('smart-input').value = '';
   window.pendingSubtasks = [];
+  // Reset to first owner
+  selectedOwners = allOwners.length ? [allOwners[0].owner_code] : ['A'];
+  renderOwnerChips(selectedOwners);
   updateSubtaskPreview();
-  if (document.getElementById('m-owner').options.length) {
-    document.getElementById('m-owner').selectedIndex = 0;
-  }
 }
 
 function openAddModal() {
@@ -989,7 +1423,8 @@ async function openEditModal(id) {
   document.getElementById('m-name').value     = t.name;
   document.getElementById('m-scope').value    = t.scope;
   document.getElementById('m-cat').value      = t.category;
-  document.getElementById('m-owner').value    = t.owner;
+  selectedOwners = [t.owner];
+  renderOwnerChips([t.owner]);
   document.getElementById('m-priority').value = t.priority;
   document.getElementById('m-status').value   = t.status;
   document.getElementById('m-due').value      = t.due_date || '';
@@ -1001,41 +1436,69 @@ async function openEditModal(id) {
 }
 
 document.getElementById('modal-save').onclick = async () => {
-  const id   = document.getElementById('m-id').value;
-  const body = {
-    owner:    document.getElementById('m-owner').value,
-    name:     document.getElementById('m-name').value.trim(),
-    scope:    document.getElementById('m-scope').value.trim(),
-    category: document.getElementById('m-cat').value.trim(),
-    priority: document.getElementById('m-priority').value,
-    status:   document.getElementById('m-status').value,
-    due_date: document.getElementById('m-due').value || null,
-  };
+  const id       = document.getElementById('m-id').value;
+  const name     = document.getElementById('m-name').value.trim();
+  const scope    = document.getElementById('m-scope').value.trim();
+  const category = document.getElementById('m-cat').value.trim();
+  const priority = document.getElementById('m-priority').value;
+  const status   = document.getElementById('m-status').value;
+  const due_date = document.getElementById('m-due').value || null;
+  const subs     = window.pendingSubtasks || [];
 
-  if (!body.name || !body.scope || !body.category) { showToast('Fill in all required fields'); return; }
+  if (!name || !scope || !category) { showToast('Fill in all required fields'); return; }
+  if (!selectedOwners.length) { showToast('Please select at least one owner'); return; }
 
-  const url    = id ? API + 'tasks.php?id=' + id : API + 'tasks.php';
-  const method = id ? 'PUT' : 'POST';
-  const r      = await fetch(url, { method, headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
-  const d      = await r.json();
+  // ── EDIT mode: single owner only ──────────────────────────────────────────
+  if (id) {
+    const body = { owner: selectedOwners[0], name, scope, category, priority, status, due_date };
+    const r = await fetch(API + 'tasks.php?id=' + id, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+    const d = await r.json();
+    if (d.success || d.id) {
+      closeModal();
+      showToast('Task updated ✓');
+      loadTasks();
+    }
+    return;
+  }
 
-  if (d.success || d.id) {
-    const targetTaskId = id || d.id;
-    if (window.pendingSubtasks && window.pendingSubtasks.length > 0) {
-      showToast('Creating subtasks…');
-      for (const subLabel of window.pendingSubtasks) {
+  // ── ADD mode: create one task per owner, assign subtasks per user choice ────
+  const owners = selectedOwners;
+  const multi  = owners.length > 1;
+
+  // Group subtasks by their assigned owner
+  // Each entry in subs is {label, owner} (owner may be null in single-owner mode)
+  const ownerSubsMap = {};
+  owners.forEach(code => { ownerSubsMap[code] = []; });
+
+  subs.forEach(s => {
+    const label = typeof s === 'object' ? s.label : s;
+    const code  = typeof s === 'object' && s.owner ? s.owner : owners[0];
+    if (ownerSubsMap[code] !== undefined) ownerSubsMap[code].push(label);
+    else ownerSubsMap[owners[0]].push(label); // fallback
+  });
+
+  showToast(multi ? `Creating tasks for ${owners.length} owners…` : 'Saving task…');
+
+  for (let i = 0; i < owners.length; i++) {
+    const taskBody = { owner: owners[i], name, scope, category, priority, status, due_date };
+    const r = await fetch(API + 'tasks.php', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(taskBody) });
+    const d = await r.json();
+    const assignedSubs = ownerSubsMap[owners[i]] || [];
+    if (d.id && assignedSubs.length) {
+      for (const subLabel of assignedSubs) {
         await fetch(API + 'subtasks.php', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ task_id: targetTaskId, label: subLabel })
+          body: JSON.stringify({ task_id: d.id, label: subLabel })
         });
       }
-      window.pendingSubtasks = [];
     }
-    closeModal();
-    showToast(id ? 'Task updated ✓' : 'Task & Subtasks added ✓');
-    loadTasks();
   }
+
+  window.pendingSubtasks = [];
+  closeModal();
+  showToast(multi ? `${owners.length} tasks created ✓` : 'Task added ✓');
+  loadTasks();
 };
 
 document.getElementById('modal-delete').onclick = async () => {
@@ -1072,7 +1535,9 @@ document.getElementById('btn-convert').onclick = async () => {
     document.getElementById('m-cat').value      = data.category || '';
     document.getElementById('m-scope').value    = data.scope    || '';
     document.getElementById('m-due').value      = data.due_date || '';
-    window.pendingSubtasks = data.subtasks || [];
+    // Wrap AI subtasks as {label, owner} objects defaulting to first selected owner
+    const defaultOwner = selectedOwners && selectedOwners.length ? selectedOwners[0] : null;
+    window.pendingSubtasks = (data.subtasks || []).map(label => ({ label, owner: defaultOwner }));
     updateSubtaskPreview();
     showToast('AI Parsing Complete! ✨');
   } catch (e) {
@@ -1095,6 +1560,177 @@ function showToast(msg) {
   el.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('show'), 2500);
+}
+
+// ── VIEW SWITCHING ───────────────────────────────────────────────────────────
+let activeView = 'tasks';
+let mvYear, mvMonth; // currently displayed month in Month View
+
+function initViewSwitcher() {
+  document.querySelectorAll('.nav-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const view = btn.dataset.view;
+      switchView(view);
+    });
+  });
+}
+
+function switchView(view) {
+  activeView = view;
+  document.querySelectorAll('.nav-tab').forEach(b => b.classList.toggle('on', b.dataset.view === view));
+  document.getElementById('view-tasks').style.display = view === 'tasks' ? '' : 'none';
+  document.getElementById('view-month').style.display = view === 'month' ? '' : 'none';
+  if (view === 'month') renderMonthView();
+}
+
+// ── MONTH VIEW ────────────────────────────────────────────────────────────────
+function initMonthView() {
+  const now = new Date();
+  mvYear  = now.getFullYear();
+  mvMonth = now.getMonth(); // 0-indexed
+
+  document.getElementById('mv-prev').addEventListener('click', () => {
+    mvMonth--;
+    if (mvMonth < 0) { mvMonth = 11; mvYear--; }
+    renderMonthView();
+  });
+  document.getElementById('mv-next').addEventListener('click', () => {
+    mvMonth++;
+    if (mvMonth > 11) { mvMonth = 0; mvYear++; }
+    renderMonthView();
+  });
+}
+
+function renderMonthView() {
+  const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  document.getElementById('mv-label').textContent = `${MONTH_NAMES[mvMonth]} ${mvYear}`;
+
+  const container = document.getElementById('month-content');
+
+  // ── Determine date range to display: 3 months (prev, current, next) centered on mvMonth
+  // For the summary, we show: tasks due this month + tasks created this month
+  // Group: show all 12 months that have tasks, highlight current
+
+  // Build month buckets for all tasks
+  // "month key" = YYYY-MM
+  const buckets = {}; // { 'YYYY-MM': { due: [], created: [] } }
+
+  allTasks.forEach(t => {
+    // Created bucket
+    if (t.created_at) {
+      const d = new Date(t.created_at);
+      if (!isNaN(d)) {
+        const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+        if (!buckets[key]) buckets[key] = { due: [], created: [] };
+        buckets[key].created.push(t);
+      }
+    }
+    // Due bucket
+    if (t.due_date) {
+      const d = new Date(t.due_date);
+      if (!isNaN(d)) {
+        const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+        if (!buckets[key]) buckets[key] = { due: [], created: [] };
+        buckets[key].due.push(t);
+      }
+    }
+  });
+
+  // Always include the currently viewed month even if empty
+  const currentKey = `${mvYear}-${String(mvMonth+1).padStart(2,'0')}`;
+  if (!buckets[currentKey]) buckets[currentKey] = { due: [], created: [] };
+
+  // Sort bucket keys
+  const sortedKeys = Object.keys(buckets).sort();
+
+  if (!sortedKeys.length) {
+    container.innerHTML = '<div class="empty-state">No tasks with dates yet.</div>';
+    return;
+  }
+
+  container.innerHTML = sortedKeys.map(key => {
+    const [y, m] = key.split('-').map(Number);
+    const monthName = MONTH_NAMES[m - 1];
+    const isCurrent = key === currentKey;
+    const bucket = buckets[key];
+
+    // Stats
+    const dueTotal  = bucket.due.length;
+    const dueDone   = bucket.due.filter(t => t.status === 'done').length;
+    const dueInprog = bucket.due.filter(t => t.status === 'inprog').length;
+    const dueTodo   = bucket.due.filter(t => t.status === 'todo').length;
+
+    const createdTotal  = bucket.created.length;
+    const createdDone   = bucket.created.filter(t => t.status === 'done').length;
+
+    // Due task pills
+    const duePills = bucket.due.length ? `
+      <div class="mv-task-grid">
+        ${bucket.due.map(t => mvTaskPill(t, 'due')).join('')}
+      </div>` : `<p class="mv-empty-note">No tasks due this month.</p>`;
+
+    // Created task pills
+    const createdPills = bucket.created.length ? `
+      <div class="mv-task-grid">
+        ${bucket.created.map(t => mvTaskPill(t, 'created')).join('')}
+      </div>` : `<p class="mv-empty-note">No tasks created this month.</p>`;
+
+    // Progress bar for due tasks
+    const pct = dueTotal ? Math.round(dueDone / dueTotal * 100) : 0;
+    const progressBar = dueTotal ? `
+      <div class="mv-progress-wrap">
+        <div class="mv-progress-track">
+          <div class="mv-progress-fill" style="width:${pct}%"></div>
+        </div>
+        <span class="mv-progress-label">${pct}% done</span>
+      </div>` : '';
+
+    return `
+    <div class="mv-month-block${isCurrent ? ' mv-current' : ''}" id="mv-block-${key}">
+      <div class="mv-month-hd">
+        <div class="mv-month-title">
+          ${isCurrent ? '<span class="mv-now-dot"></span>' : ''}
+          <span class="mv-month-name">${monthName}</span>
+          <span class="mv-month-year">${y}</span>
+        </div>
+        <div class="mv-month-stats">
+          ${dueTotal ? `<span class="mv-stat"><span class="mv-stat-num">${dueDone}/${dueTotal}</span> due done</span>` : ''}
+          ${createdTotal ? `<span class="mv-stat"><span class="mv-stat-num">${createdTotal}</span> created</span>` : ''}
+        </div>
+      </div>
+      ${progressBar}
+      <div class="mv-sections">
+        <div class="mv-section">
+          <div class="mv-section-label">
+            Due this month
+            <span class="mv-section-count">${dueTotal}</span>
+          </div>
+          ${duePills}
+        </div>
+        <div class="mv-section">
+          <div class="mv-section-label">
+            Created this month
+            <span class="mv-section-count">${createdTotal}</span>
+          </div>
+          ${createdPills}
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function mvTaskPill(t, mode) {
+  const statusClass = t.status === 'done' ? 'mvp-done' : t.status === 'inprog' ? 'mvp-inprog' : 'mvp-todo';
+  const priDot = t.priority === 'high' ? '🔴' : t.priority === 'med' ? '🟡' : '🟢';
+  const ownerObj = allOwners.find(o => o.owner_code === t.owner);
+  const ownerName = ownerObj ? ownerObj.name : t.owner;
+  return `
+    <div class="mv-task-pill ${statusClass}" title="${esc(t.name)}">
+      <span class="mvp-pri">${priDot}</span>
+      <span class="mvp-name">${esc(t.name)}</span>
+      <span class="mvp-owner">${esc(ownerName)}</span>
+      <span class="mvp-status">${t.status === 'done' ? '✅' : t.status === 'inprog' ? '🔄' : '⬜'}</span>
+    </div>`;
 }
 
 // ── INIT ──────────────────────────────────────────────────────────────────────
