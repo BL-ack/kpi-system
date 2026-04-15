@@ -25,6 +25,11 @@ Break the task into 3-5 logical, actionable subtasks.
 Current Date: $today.
 Context: Owners are 'A' (Backend/AI) or 'B' (Ops/Reporting). 
 
+Instructions for due_date:
+- If a specific deadline or date is mentioned in the text, format it as YYYY-MM-DD.
+- If NO specific deadline or date is mentioned, you MUST set \"due_date\" to null. 
+- Do NOT use the Current Date ($today) as a default.
+
 Text: \"$userText\"
 
 Return ONLY JSON:
