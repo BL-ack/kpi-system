@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Analytics — Task Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;1,9..40,300&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/index.css">
+<link rel="stylesheet" href="css/analytics.css">
+</head>
+<body>
+
+<div id="app" style="display:block" class="visible">
+  <nav class="nav">
+    <span class="nav-brand">Task <em>Tracker</em></span>
+    <div class="nav-spacer"></div>
+    <div class="nav-user">
+      <div class="nav-avatar" id="nav-av">?</div>
+      <span id="nav-name"></span>
+      <button class="nav-logout" id="logout-btn">Sign out</button>
+    </div>
+  </nav>
+
+  <div class="main analytics-page">
+    <div class="analytics-header">
+      <div>
+        <h1>Analytics <em>Dashboard</em></h1>
+        <p>Visual breakdown of task performance, workload, and progress.</p>
+      </div>
+      <a href="index.html" class="back-btn">← Back to Tasks</a>
+    </div>
+
+    <div class="charts-grid" id="charts-grid">
+      <!-- Chart 1: Task Volume Over Time — full width -->
+      <div class="chart-card col-12 card-accent-lime" id="card-volume">
+        <div class="chart-card-header">
+          <h3>Task Volume Over Time</h3>
+          <p>Tasks created vs completed, by week (last 12 weeks)</p>
+        </div>
+        <div class="line-legend">
+          <div class="line-legend-item">
+            <div class="line-legend-dot" style="background:var(--ink)"></div>
+            Created
+          </div>
+          <div class="line-legend-item">
+            <div class="line-legend-dot" style="background:var(--low)"></div>
+            Completed
+          </div>
+        </div>
+        <div id="chart-volume"><div class="chart-loading">Loading</div></div>
+      </div>
+
+      <!-- Chart 3: Status by Owner — right of volume -->
+      <div class="chart-card col-8 card-accent-green" id="card-owners">
+        <div class="chart-card-header">
+          <h3>Status by Owner</h3>
+          <p>Workload breakdown per person</p>
+        </div>
+        <div id="chart-owners"><div class="chart-loading">Loading</div></div>
+      </div>
+
+      <!-- Chart 5: Heatmap — full width -->
+      <div class="chart-card col-4" id="card-heatmap">
+        <div class="chart-card-header">
+          <h3>Activity Heatmap</h3>
+          <p>Task creation & updates by day — last 8 weeks</p>
+        </div>
+        <div id="chart-heatmap"><div class="chart-loading">Loading</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="chart-tooltip"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const API = 'api/';
+
+// ── Auth guard ────────────────────────────────────────────────────────────
+(async () => {
+  const r = await fetch(API + 'auth.php');
+  const d = await r.json();
+  if (!d.logged_in) { location.href = 'index.html'; return; }
+  document.getElementById('nav-name').textContent = d.name;
+  document.getElementById('nav-av').textContent   = (d.name || 'U')[0].toUpperCase();
+  loadAnalytics();
+})();
+
+document.getElementById('logout-btn').onclick = async () => {
+  await fetch(API + 'auth.php', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({action:'logout'}) });
+  location.href = 'index.html';
+};
+
+// ── Tooltip ───────────────────────────────────────────────────────────────
+const tooltip = document.getElementById('chart-tooltip');
+function showTip(e, text) {
+  tooltip.textContent = text;
+  tooltip.classList.add('visible');
+  moveTip(e);
+}
+function moveTip(e) {
+  tooltip.style.left = (e.clientX + 14) + 'px';
+  tooltip.style.top  = (e.clientY - 32) + 'px';
+}
+function hideTip() { tooltip.classList.remove('visible'); }
+
+// ── Load all data ─────────────────────────────────────────────────────────
+async function loadAnalytics() {
+  const r = await fetch(API + 'analytics.php');
+  const d = await r.json();
+  renderVolume(d.volume   || []);
+  renderOwners(d.owners   || []);
+  renderHeatmap(d.heatmap || { grid: [], max: 0 });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// CHART 1: Task Volume — smooth SVG line chart with area fill
+// ═══════════════════════════════════════════════════════════════════════════
+function renderVolume(data) {
+  const el = document.getElementById('chart-volume');
+  if (!data.length) { el.innerHTML = '<div class="chart-no-data">No data yet</div>'; return; }
+
+  const W = 620, H = 180, padL = 28, padR = 16, padT = 12, padB = 32;
+  const gW = W - padL - padR;
+  const gH = H - padT - padB;
+
+  const maxVal = Math.max(...data.map(d => Math.max(d.created, d.completed)), 1);
+  const n      = data.length;
+
+  const xOf = i  => padL + (i / (n - 1 || 1)) * gW;
+  const yOf = v  => padT + gH - (v / maxVal) * gH;
+
+  // Build smooth path using cardinal spline
+  function smoothPath(pts) {
+    if (pts.length < 2) return pts.map(p => `${p[0]},${p[1]}`).join(' ');
+    let d = `M ${pts[0][0]},${pts[0][1]}`;
+    for (let i = 1; i < pts.length; i++) {
+      const prev = pts[i - 1], curr = pts[i];
+      const cpx  = (prev[0] + curr[0]) / 2;
+      d += ` C ${cpx},${prev[1]} ${cpx},${curr[1]} ${curr[0]},${curr[1]}`;
+    }
+    return d;
+  }
+
+  const createdPts   = data.map((d, i) => [xOf(i), yOf(d.created)]);
+  const completedPts = data.map((d, i) => [xOf(i), yOf(d.completed)]);
+
+  const areaBot = `L ${xOf(n-1)},${padT + gH} L ${xOf(0)},${padT + gH} Z`;
+
+  // Grid lines
+  const gridLines = [0, 0.25, 0.5, 0.75, 1].map(f => {
+    const y = padT + gH - f * gH;
+    const v = Math.round(f * maxVal);
+    return `<line x1="${padL}" y1="${y}" x2="${padL + gW}" y2="${y}" class="grid-line"/>
+            <text x="${padL - 4}" y="${y + 3}" class="axis-label" text-anchor="end">${v}</text>`;
+  }).join('');
+
+  // X labels (every 2nd to avoid crowding)
+  const xLabels = data.map((d, i) => {
+    if (n > 8 && i % 2 !== 0) return '';
+    return `<text x="${xOf(i)}" y="${padT + gH + 18}" class="axis-label" text-anchor="middle">${d.label}</text>`;
+  }).join('');
+
+  // Dots with hover
+  const dots = data.map((d, i) => `
+    <circle cx="${xOf(i)}" cy="${yOf(d.created)}"   r="4" class="line-dot dot-created"
+      data-tip="Week of ${d.label} · Created: ${d.created}"
+      onmouseenter="showTip(event,this.dataset.tip)" onmouseleave="hideTip()"/>
+    <circle cx="${xOf(i)}" cy="${yOf(d.completed)}" r="4" class="line-dot dot-completed"
+      data-tip="Week of ${d.label} · Completed: ${d.completed}"
+      onmouseenter="showTip(event,this.dataset.tip)" onmouseleave="hideTip()"/>
+  `).join('');
+
+  const totalCreated   = data.reduce((s, d) => s + d.created, 0);
+  const totalCompleted = data.reduce((s, d) => s + d.completed, 0);
+
+  el.innerHTML = `
+    <div style="position:relative">
+      <div class="chart-stat">
+        <div class="chart-stat-val">${totalCreated}</div>
+        <div class="chart-stat-lbl">tasks created</div>
+      </div>
+      <svg viewBox="0 0 ${W} ${H}" class="chart-svg-wrap" style="height:${H}px">
+        <defs>
+          <linearGradient id="grad-created" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--ink)" stop-opacity=".15"/>
+            <stop offset="100%" stop-color="var(--ink)" stop-opacity="0"/>
+          </linearGradient>
+          <linearGradient id="grad-completed" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--low)" stop-opacity=".15"/>
+            <stop offset="100%" stop-color="var(--low)" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        ${gridLines}
+        <!-- area fills -->
+        <path d="${smoothPath(createdPts)} ${areaBot}" fill="url(#grad-created)"/>
+        <path d="${smoothPath(completedPts)} ${areaBot}" fill="url(#grad-completed)"/>
+        <!-- lines -->
+        <path d="${smoothPath(createdPts)}"   class="line-path line-created"/>
+        <path d="${smoothPath(completedPts)}" class="line-path line-completed"/>
+        ${xLabels}
+        ${dots}
+      </svg>
+    </div>
+  `;
+}
+
+
+// ═══════════════════════════════════════════════════════════════════════════
+// CHART 3: Status by Owner — horizontal stacked bars
+// ═══════════════════════════════════════════════════════════════════════════
+function renderOwners(data) {
+  const el = document.getElementById('chart-owners');
+  if (!data.length) { el.innerHTML = '<div class="chart-no-data">No data</div>'; return; }
+
+  const rows = data.map(o => {
+    const total = o.total || 1;
+    const todoPct   = (o.todo   / total * 100).toFixed(1);
+    const inprogPct = (o.inprog / total * 100).toFixed(1);
+    const donePct   = (o.done   / total * 100).toFixed(1);
+    const tip = `${o.name}: ${o.done} done · ${o.inprog} in progress · ${o.todo} not started`;
+    return `
+      <div class="owner-stack-row"
+           onmouseenter="showTip(event,'${tip}')" onmouseleave="hideTip()">
+        <div class="owner-stack-name">
+          ${o.name || o.owner}
+          <span>${o.total} tasks</span>
+        </div>
+        <div class="owner-stack-track">
+          <div class="stack-seg stack-done"   style="width:${donePct}%"   data-w="${donePct}"></div>
+          <div class="stack-seg stack-inprog" style="width:${inprogPct}%" data-w="${inprogPct}"></div>
+          <div class="stack-seg stack-todo"   style="width:${todoPct}%"   data-w="${todoPct}"></div>
+        </div>
+        <div class="owner-stack-total">${Math.round(o.done/total*100)}%</div>
+      </div>`;
+  }).join('');
+
+  el.innerHTML = `
+    <div class="owner-stacks">${rows}</div>
+    <div class="stack-legend">
+      <div class="stack-legend-item"><div class="stack-legend-swatch" style="background:var(--low)"></div>Done</div>
+      <div class="stack-legend-item"><div class="stack-legend-swatch" style="background:var(--med)"></div>In progress</div>
+      <div class="stack-legend-item"><div class="stack-legend-swatch" style="background:var(--border)"></div>Not started</div>
+    </div>
+  `;
+
+  // Animate stacks from 0
+  requestAnimationFrame(() => {
+    el.querySelectorAll('.stack-seg').forEach(seg => {
+      const target = seg.dataset.w;
+      seg.style.width = '0%';
+      setTimeout(() => { seg.style.width = target + '%'; }, 80);
+    });
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// CHART 5: Activity Heatmap
+// ═══════════════════════════════════════════════════════════════════════════
+function renderHeatmap(data) {
+  const el  = document.getElementById('chart-heatmap');
+  const max = data.max || 1;
+
+  if (!data.grid.length) { el.innerHTML = '<div class="chart-no-data">No activity data</div>'; return; }
+
+  // intensity → color steps using CSS variable approach
+  function cellColor(activity) {
+    if (!activity) return 'var(--surface2)';
+    const t = activity / max;
+    if (t < 0.2)  return '#d1fae5';
+    if (t < 0.4)  return '#6ee7b7';
+    if (t < 0.65) return '#22c55e'; // var(--low) equivalent
+    if (t < 0.85) return '#16a34a';
+    return '#15803d';
+  }
+
+  const dayLabels = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+
+  const weeks = data.grid.map(week => {
+    const cells = week.days.map(day => {
+      const tip = `${day.date}: ${day.activity} activit${day.activity === 1 ? 'y' : 'ies'}`;
+      return `<div class="heatmap-cell"
+                   style="background:${cellColor(day.activity)}"
+                   data-tip="${tip}"
+                   onmouseenter="showTip(event,this.dataset.tip)" onmouseleave="hideTip()"></div>`;
+    }).join('');
+    return `<div class="heatmap-week">
+      <div class="heatmap-week-label">${week.week_label}</div>
+      ${cells}
+    </div>`;
+  }).join('');
+
+  const dayCol = dayLabels.map(d =>
+    `<div class="heatmap-day-label">${d[0]}</div>`
+  ).join('');
+
+  const legendCells = [0, 0.2, 0.45, 0.7, 1].map(t => {
+    const a = Math.round(t * max);
+    return `<div class="heatmap-legend-cell" style="background:${cellColor(a)}" title="${a}"></div>`;
+  }).join('');
+
+  el.innerHTML = `
+    <div class="heatmap-wrap">
+      <div class="heatmap-container">
+        <div class="heatmap-day-labels">${dayCol}</div>
+        <div class="heatmap-grid">${weeks}</div>
+      </div>
+      <div class="heatmap-legend">
+        Less
+        <div class="heatmap-legend-cells">${legendCells}</div>
+        More
+      </div>
+    </div>
+  `;
+}
+
+// ── Utils ─────────────────────────────────────────────────────────────────
+let toastTimer;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2500);
+}
+</script>
+</body>
+</html>
