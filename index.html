@@ -53,6 +53,11 @@
         <h1>Task <em>Tracker</em></h1>
       </div>
       <div style="display:flex;gap:10px;align-items:center">
+        <div class="month-selector">
+          <select id="month-select" onchange="changeMonthFilter()">
+          </select>
+        </div>
+        
         <a href="analytics.html" style="display:inline-flex;align-items:center;gap:6px;font-family:'Syne',sans-serif;font-size:13px;font-weight:600;color:var(--text2);background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:8px 16px;text-decoration:none;transition:all .15s" onmouseover="this.style.color='var(--ink)'" onmouseout="this.style.color='var(--text2)'">📊 Analytics</a>
         <button class="add-task-btn hidden" id="add-task-btn">+ Add task</button>
       </div>
@@ -63,7 +68,7 @@
       <div class="kpi accent">
         <div class="kpi-lbl">Total</div>
         <div class="kpi-val" id="k-total">—</div>
-        <div class="kpi-sub">all tasks</div>
+        <div class="kpi-sub" id="kpi-sub-label">this month</div>
       </div>
       <div class="kpi">
         <div class="kpi-lbl">Not started</div>
@@ -174,6 +179,9 @@ let activeFilter = 'all';
 let openPanels   = {};
 let activeTabs   = {};
 let isAdmin      = false;
+let selectedYear = null;
+let selectedMonth = null;   // 0-11 (null = current month)
+let activeDepartment = 'Tech';
 
 // ── AUTH ────────────────────────────────────────────────────────────────────
 async function checkSession() {
@@ -212,13 +220,14 @@ async function showApp() {
   }, 300);
   document.getElementById('nav-name').textContent = currentUser.name;
   document.getElementById('nav-av').textContent   = (currentUser.name || 'U')[0].toUpperCase();
-  if (isAdmin) document.getElementById('add-task-btn').classList.remove('hidden');
+  document.getElementById('add-task-btn').classList.remove('hidden');
 
   await loadOwners();
   setupFilters();
   populateOwnerSelect();
   initViewSwitcher();
   initMonthView();
+  populateMonthSelector();
   await loadTasks();
 }
 
@@ -247,7 +256,7 @@ function buildOwnerBlocks() {
         <div class="owner-av">${esc(owner.owner_code)}</div>
         <div class="owner-hd-info">
           <h2>${esc(owner.name)}</h2>
-          <p>${esc(owner.bio || '')}</p>
+          <p>${owner.department ? ` <span class="dept-tag">${esc(owner.department)}</span>` : ''}</p>
         </div>
         <div class="owner-cnt" id="cnt-${owner.owner_code}">—</div>
       </div>
@@ -312,16 +321,106 @@ function toggleOwnerChip(code) {
   renderOwnerChips(selectedOwners);
 }
 
+// ── MONTH FILTER ─────────────────────────────────────────────────────────────
+function populateMonthSelector() {
+  const select = document.getElementById('month-select');
+  if (!select) return;
+
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const currentMonth = now.getMonth();
+
+  let options = `<option value="current" selected>This Month (${new Intl.DateTimeFormat('en-MY', { month: 'long' }).format(now)} ${currentYear})</option>`;
+
+  // Show last 24 months
+  for (let i = 1; i <= 24; i++) {
+    const d = new Date(currentYear, currentMonth - i, 1);
+    const year = d.getFullYear();
+    const month = d.getMonth();
+    const monthName = new Intl.DateTimeFormat('en-MY', { month: 'long' }).format(d);
+    
+    const value = `${year}-${month}`;
+    const label = `${monthName} ${year}`;
+    
+    options += `<option value="${value}">${label}</option>`;
+  }
+
+  select.innerHTML = options;
+}
+
+function changeMonthFilter() {
+  const val = document.getElementById('month-select').value;
+
+  if (val === "current") {
+    selectedYear = null;
+    selectedMonth = null;
+  } else {
+    const [y, m] = val.split('-').map(Number);
+    selectedYear = y;
+    selectedMonth = m;
+  }
+
+  // Refresh KPI + tasks + charts
+  refreshAllWithMonthFilter();
+}
+
+function refreshAllWithMonthFilter() {
+  const summaryTasks = getTasksForCurrentFilter();
+  updateKPIs(computeKPI(summaryTasks));
+  render();                    // this will update task lists + owner charts
+}
+
+function getTasksForCurrentFilter() {
+  // Returns tasks that match the current month filter (used for KPI)
+  return allTasks.filter(t => {
+    let taskYear = null;
+    let taskMonth = null;
+
+    if (t.due_date) {
+      const d = new Date(t.due_date);
+      if (!isNaN(d)) {
+        taskYear = d.getFullYear();
+        taskMonth = d.getMonth();
+      }
+    } else if (t.created_at) {
+      const d = new Date(t.created_at);
+      if (!isNaN(d)) {
+        taskYear = d.getFullYear();
+        taskMonth = d.getMonth();
+      }
+    }
+
+    if (taskYear === null || taskMonth === null) return false;
+
+    if (selectedYear === null && selectedMonth === null) {
+      const now = new Date();
+      return taskYear === now.getFullYear() && taskMonth === now.getMonth();
+    } else {
+      return taskYear === selectedYear && taskMonth === selectedMonth;
+    }
+  });
+}
+
 // ── FILTERS ─────────────────────────────────────────────────────────────────
 function setupFilters() {
   const filterRow = document.getElementById('filter-row');
-  const ownerBtns = isAdmin
-    ? allOwners.map(o => `<button class="fbtn" data-f="${esc(o.owner_code)}">${esc(o.name)}</button>`).join('') + '<div class="filter-sep"></div>'
-    : '<div class="filter-sep"></div>';
+
+  // Build unique department list from owners
+  const departments = [...new Set(
+    allOwners.map(o => o.department).filter(Boolean)
+  )].sort();
+
+  const deptBtns = isAdmin
+    ? `<button class="fbtn dept-btn${activeDepartment === 'all' ? ' on' : ''}" data-dept="all">All Depts</button>`
+      + departments.map(d =>
+          `<button class="fbtn dept-btn${activeDepartment === d ? ' on' : ''}" data-dept="${esc(d)}">${esc(d)}</button>`
+        ).join('')
+      + '<div class="filter-sep"></div>'
+    : '';
 
   filterRow.innerHTML = `
+    ${deptBtns}
     <button class="fbtn on" data-f="all">All</button>
-    ${ownerBtns}
     <button class="fbtn high" data-f="high">🔴 High</button>
     <button class="fbtn med"  data-f="med">🟡 Medium</button>
     <button class="fbtn low"  data-f="low">🟢 Low</button>
@@ -331,14 +430,43 @@ function setupFilters() {
     <button class="fbtn" data-f="done">Done</button>
   `;
 
-  document.querySelectorAll('.fbtn').forEach(btn => {
+  // Department button clicks
+  document.querySelectorAll('.dept-btn').forEach(btn => {
     btn.addEventListener('click', () => {
-      document.querySelectorAll('.fbtn').forEach(b => b.classList.remove('on'));
+      activeDepartment = btn.dataset.dept;
+      activeFilter = 'all';
+      applyDepartmentFilter();
+    });
+  });
+
+  // Status/priority filter clicks
+  document.querySelectorAll('.fbtn:not(.dept-btn)').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.fbtn:not(.dept-btn)').forEach(b => b.classList.remove('on'));
       btn.classList.add('on');
       activeFilter = btn.dataset.f;
       render();
     });
   });
+}
+
+async function applyDepartmentFilter() {
+  const url = activeDepartment && activeDepartment !== 'all'
+    ? `${API}tasks.php?department=${encodeURIComponent(activeDepartment)}`
+    : `${API}tasks.php`;
+
+  const r = await fetch(url);
+  const d = await r.json();
+  allTasks = d.tasks || [];
+
+  // For non-admins, still restrict to own tasks
+  if (!isAdmin && currentUser?.owner_code) {
+    allTasks = allTasks.filter(t => t.owner === currentUser.owner_code);
+  }
+
+  updateKPIs(computeKPI(getTasksForCurrentFilter()));
+  setupFilters(); // rebuild filter bar to reflect new dept selection + visible owners
+  render();
 }
 
 // ── KPI ──────────────────────────────────────────────────────────────────────
@@ -349,7 +477,12 @@ function computeKPI(tasks) {
 }
 
 async function loadTasks() {
-  const r = await fetch(API + 'tasks.php');
+  // On initial load, apply the default department filter (Tech)
+  const url = isAdmin && activeDepartment && activeDepartment !== 'all'
+    ? `${API}tasks.php?department=${encodeURIComponent(activeDepartment)}`
+    : `${API}tasks.php`;
+
+  const r = await fetch(url);
   const d = await r.json();
   allTasks = d.tasks || [];
 
@@ -357,7 +490,7 @@ async function loadTasks() {
     allTasks = allTasks.filter(t => t.owner === currentUser.owner_code);
   }
 
-  updateKPIs(computeKPI(allTasks));
+  updateKPIs(computeKPI(getTasksForCurrentFilter()));
   render();
 }
 
@@ -441,38 +574,45 @@ function renderOwnerChart(ownerCode) {
 
 // ── RENDER ───────────────────────────────────────────────────────────────────
 function filteredTasks(owner) {
-  const now = new Date();
-  const curYear  = now.getFullYear();
-  const curMonth = now.getMonth(); // 0-indexed
-
   return allTasks.filter(t => {
     if (t.owner !== owner) return false;
 
-    // ── Current-month filter ──────────────────────────────────────────────
-    // Show task if: due_date is in current month OR created_at is in current month
-    // Tasks with no due_date and no created_at are excluded unless they are
-    // in-progress — those bubble up always so nothing gets silently lost.
-    const isCurrentMonth = (() => {
-      if (t.due_date) {
-        const d = new Date(t.due_date);
-        if (d.getFullYear() === curYear && d.getMonth() === curMonth) return true;
+    // Determine if task belongs to the selected month
+    let taskYear = null;
+    let taskMonth = null;
+
+    // Priority: due_date > created_at
+    if (t.due_date) {
+      const d = new Date(t.due_date);
+      if (!isNaN(d)) {
+        taskYear = d.getFullYear();
+        taskMonth = d.getMonth();
       }
-      if (t.created_at) {
-        const d = new Date(t.created_at);
-        if (d.getFullYear() === curYear && d.getMonth() === curMonth) return true;
+    } else if (t.created_at) {
+      const d = new Date(t.created_at);
+      if (!isNaN(d)) {
+        taskYear = d.getFullYear();
+        taskMonth = d.getMonth();
       }
-      // Always surface in-progress tasks regardless of date
-      if (t.status === 'inprog') return true;
+    }
+
+    // If we couldn't determine a date, hide the task (except we still allow in-progress if they have a date)
+    if (taskYear === null || taskMonth === null) {
       return false;
-    })();
+    }
 
-    if (!isCurrentMonth) return false;
-    // ──────────────────────────────────────────────────────────────────────
+    const isMatch = (selectedYear === null && selectedMonth === null)
+      ? (taskYear === new Date().getFullYear() && taskMonth === new Date().getMonth())
+      : (taskYear === selectedYear && taskMonth === selectedMonth);
 
+    if (!isMatch) return false;
+
+    // Apply active filter (priority / status / owner)
     if (activeFilter === 'all') return true;
-    if (['high','med','low'].includes(activeFilter))        return t.priority === activeFilter;
-    if (['todo','inprog','done'].includes(activeFilter))    return t.status   === activeFilter;
-    if (allOwners.some(o => o.owner_code === activeFilter)) return t.owner   === activeFilter;
+    if (['high','med','low'].includes(activeFilter)) return t.priority === activeFilter;
+    if (['todo','inprog','done'].includes(activeFilter)) return t.status === activeFilter;
+    if (allOwners.some(o => o.owner_code === activeFilter)) return t.owner === activeFilter;
+
     return true;
   });
 }
@@ -493,12 +633,11 @@ function render() {
     const block = document.getElementById('owner-' + code + '-block');
     if (!block) return;
 
-    const ownerCodes = allOwners.map(o => o.owner_code);
-    const filterIsOwner = ownerCodes.includes(activeFilter);
-    if (filterIsOwner && activeFilter !== code) {
+    if (isAdmin && activeDepartment !== 'all' && owner.department !== activeDepartment) {
       block.style.display = 'none';
       return;
     }
+
     block.style.display = 'block';
 
     const tasks = sortedTasks(filteredTasks(code));
@@ -543,6 +682,10 @@ function render() {
               <span>${subDone}/${subTotal} sub-tasks</span>
               ${t.comment_count > 0 ? `<span class="meta-dot"></span><span>${t.comment_count} comment${t.comment_count>1?'s':''}</span>` : ''}
               ${canEdit(t) ? `<span class="meta-dot"></span><span style="cursor:pointer;color:var(--text3)" onclick="event.stopPropagation();openEditModal(${t.id})">Edit</span>` : ''}
+              <span class="meta-dot"></span>
+              <button class="task-copy-btn" onclick="event.stopPropagation();copyTaskToClipboard(${t.id})" title="Copy task to clipboard">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              </button>
             </div>
           </div>
         </div>
@@ -571,6 +714,33 @@ function render() {
 
     tasks.forEach(t => { if (openPanels[t.id]) loadPanel(t.id); });
   });
+}
+
+// ── COPY TASK TO CLIPBOARD ───────────────────────────────────────────────────────────────────
+async function copyTaskToClipboard(taskId) {
+  const r = await fetch(API + 'tasks.php?id=' + taskId);
+  const t = await r.json();
+
+  const priLabel = t.priority === 'high' ? 'High' : t.priority === 'med' ? 'Medium' : 'Low';
+  const statusLabel = t.status === 'done' ? 'Done' : t.status === 'inprog' ? 'In Progress' : 'Not Started';
+
+  let text = `Task: ${t.name}\n`;
+  text += `Category: ${t.category}\n`;
+  text += `Priority: ${priLabel}\n`;
+  text += `Status: ${statusLabel}\n`;
+  if (t.due_date) text += `Due: ${t.due_date}\n`;
+  if (t.scope)    text += `Scope: ${t.scope}\n`;
+
+  if (t.subtasks && t.subtasks.length) {
+    text += `\nSub-tasks:\n`;
+    t.subtasks.forEach((s, i) => {
+      const done = Number(s.is_done) === 1 ? '✅' : '⬜';
+      text += `  ${done} ${i + 1}. ${s.label}\n`;
+    });
+  }
+
+  await navigator.clipboard.writeText(text);
+  showToast('📋 Copied to clipboard!');
 }
 
 // ── PANELS ───────────────────────────────────────────────────────────────────

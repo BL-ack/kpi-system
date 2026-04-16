@@ -85,6 +85,34 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min
 .add-task-btn:hover{opacity:.8}
 .add-task-btn.hidden{display:none}
 
+/* Month Selector Dropdown */
+.month-selector {position: relative; display: inline-block;}
+.month-selector select {
+  appearance: none;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 36px 8px 16px;
+  font-family: 'Syne', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text2);
+  cursor: pointer;
+  min-width: 160px;
+  transition: all .15s;
+}
+.month-selector select:hover {color: var(--ink);border-color: var(--text2);}
+.month-selector::after {
+  content: '▼';
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 10px;
+  color: var(--text3);
+  pointer-events: none;
+}
+
 /* KPI BAR */
 .kpi-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:1.75rem}
 .kpi{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:1rem 1.1rem;transition:box-shadow .15s}
@@ -748,6 +776,50 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min
   -ms-overflow-style: none;
 }
 .modal::-webkit-scrollbar { display: none; }
+
+
+/* ── Department ───────────────────────────── */
+/* Department filter buttons */
+.dept-btn {
+  background: var(--surface2);
+  border-bottom: 2px solid transparent;
+  font-weight: 600;
+}
+.dept-btn.on {
+  border-bottom-color: var(--ink);
+  background: var(--surface2);
+  color: var(--ink);
+}
+
+/* Department tag on owner block */
+.dept-tag {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  background: var(--border);
+  color: var(--text2);
+  border-radius: 4px;
+  padding: 1px 6px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+/* ── Copy task button ───────────────────────────────── */
+.task-copy-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--text3);
+  padding: 0 2px;
+  display: inline-flex;
+  align-items: center;
+  opacity: .6;
+  transition: opacity .12s, color .12s;
+  vertical-align: middle;
+}
+.task-copy-btn:hover { opacity: 1; color: var(--ink); }
 
 @media(max-width: 640px) {
   .mv-sections { grid-template-columns: 1fr; }

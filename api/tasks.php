@@ -50,11 +50,19 @@ if ($method === 'GET') {
         $params[] = $_GET['priority'];
     }
 
+    $joinUsers = '';
+    if (!empty($_GET['department'])) {
+        $joinUsers = ' JOIN users u ON u.owner_code = t.owner';
+        $where[]   = 'u.department = ?';
+        $params[]  = $_GET['department'];
+    }
+
     $sql = 'SELECT t.*,
                    (SELECT COUNT(*) FROM subtasks s WHERE s.task_id = t.id) AS sub_total,
                    (SELECT COUNT(*) FROM subtasks s WHERE s.task_id = t.id AND s.is_done = 1) AS sub_done,
                    (SELECT COUNT(*) FROM comments c WHERE c.task_id = t.id) AS comment_count
-            FROM tasks t';
+            FROM tasks t'
+            . $joinUsers;
 
     if ($where) $sql .= ' WHERE ' . implode(' AND ', $where);
     $sql .= ' ORDER BY t.owner ASC, t.task_number ASC';
@@ -75,7 +83,10 @@ if ($method === 'GET') {
 
 // ── POST — create new task ─────────────────────────────────────────────────
 if ($method === 'POST') {
-    require_admin();
+    // Members can only create tasks for themselves
+    if ($_SESSION['role'] !== 'admin') {
+        $input['owner'] = $_SESSION['owner_code']; // force their own owner code
+    }
 
     $required = ['owner','name','scope','category','priority'];
     foreach ($required as $f) {
