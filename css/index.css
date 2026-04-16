@@ -837,3 +837,40 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min
   .form-2col{grid-template-columns:1fr}
   .kpi-val{font-size:24px}
 }
+
+/* ── Drag-between-owners ─────────────────────────────── */
+.task-row[draggable="true"] { cursor: grab; }
+.task-row[draggable="true"]:active { cursor: grabbing; }
+.task-row.owner-dragging { opacity: .4; background: var(--surface2); }
+.tasks-wrap.drag-target {
+  outline: 2px dashed var(--lime);
+  outline-offset: -2px;
+  background: rgba(16,185,129,.04);
+}
+.tasks-wrap.drag-target-over {
+  outline-color: var(--ink);
+  background: rgba(17,24,39,.04);
+}
+.task-drag-handle {
+  cursor: grab;
+  color: var(--text3);
+  font-size: 14px;
+  padding: 0 4px 0 0;
+  user-select: none;
+  flex-shrink: 0;
+  opacity: .5;
+  transition: opacity .12s;
+}
+.task-row:hover .task-drag-handle { opacity: 1; }
+.task-drag-handle:active { cursor: grabbing; }
+
+/* ── Export PDF button ───────────────────────────────── */
+.export-pdf-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-family: 'Syne', sans-serif; font-size: 13px; font-weight: 600;
+  color: var(--text2); background: var(--surface2);
+  border: 1px solid var(--border); border-radius: 8px;
+  padding: 8px 16px; cursor: pointer; transition: all .15s;
+  text-decoration: none;
+}
+.export-pdf-btn:hover { color: var(--ink); border-color: var(--ink); }

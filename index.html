@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Task Tracker</title>
+<link rel="shortcut icon" href="/assets/icon.png" type="image/png">
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;1,9..40,300&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/index.css">
 </head>
@@ -59,6 +60,7 @@
         </div>
         
         <a href="analytics.html" style="display:inline-flex;align-items:center;gap:6px;font-family:'Syne',sans-serif;font-size:13px;font-weight:600;color:var(--text2);background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:8px 16px;text-decoration:none;transition:all .15s" onmouseover="this.style.color='var(--ink)'" onmouseout="this.style.color='var(--text2)'">📊 Analytics</a>
+        <button class="export-pdf-btn" onclick="exportToPDF()">📄 Export PDF</button>
         <button class="add-task-btn hidden" id="add-task-btn">+ Add task</button>
       </div>
     </div>
@@ -263,7 +265,11 @@ function buildOwnerBlocks() {
       <div class="owner-chart-wrap" id="chart-${owner.owner_code}">
         <!-- injected by renderOwnerChart() -->
       </div>
-      <div class="tasks-wrap" id="list-${owner.owner_code}"><div class="empty-state">Loading…</div></div>
+      <div class="tasks-wrap" id="list-${owner.owner_code}"
+        ondragover="ownerDragOver(event,'${esc(owner.owner_code)}')"
+        ondragleave="ownerDragLeave(event,'${esc(owner.owner_code)}')"
+        ondrop="ownerDrop(event,'${esc(owner.owner_code)}')"
+      ><div class="empty-state">Loading…</div></div>
     </div>
   `).join('');
 }
@@ -682,7 +688,11 @@ function render() {
 
       return `
       <div class="task-row${isDone ? ' task-row-done' : ''}" id="tr-${t.id}">
-        <div class="task-main" onclick="togglePanel(${t.id})">
+        <div class="task-main" onclick="togglePanel(${t.id})" draggable="false">
+        <span class="task-drag-handle" draggable="true"
+          ondragstart="taskDragStart(event,${t.id},'${esc(t.owner)}')"
+          ondragend="taskDragEnd(event)"
+          onclick="event.stopPropagation()">⠿</span>
           <div class="task-info">
             <div class="task-name">${esc(t.name)}</div>
             <div class="task-scope">${esc(t.scope)}</div>
@@ -1518,7 +1528,228 @@ function scheduleMidnightRefresh() {
   }, msUntilMidnight);
 }
 
+// ── DRAG TASKS BETWEEN OWNERS ────────────────────────────────────────────────
+let dragTaskId   = null;
+let dragFromOwner = null;
+
+function taskDragStart(event, taskId, ownerCode) {
+  dragTaskId    = taskId;
+  dragFromOwner = ownerCode;
+  event.dataTransfer.effectAllowed = 'move';
+  event.dataTransfer.setData('text/plain', taskId);
+
+  // Mark the row as dragging (slight delay so browser snapshot looks normal)
+  requestAnimationFrame(() => {
+    const row = document.getElementById('tr-' + taskId);
+    if (row) row.classList.add('owner-dragging');
+  });
+
+  // Highlight all valid drop zones (other owners)
+  allOwners.forEach(o => {
+    if (o.owner_code !== ownerCode) {
+      const wrap = document.getElementById('list-' + o.owner_code);
+      if (wrap) wrap.classList.add('drag-target');
+    }
+  });
+}
+
+function taskDragEnd(event) {
+  dragTaskId    = null;
+  dragFromOwner = null;
+  document.querySelectorAll('.owner-dragging').forEach(el => el.classList.remove('owner-dragging'));
+  document.querySelectorAll('.drag-target, .drag-target-over').forEach(el => {
+    el.classList.remove('drag-target', 'drag-target-over');
+  });
+}
+
+function ownerDragOver(event, ownerCode) {
+  if (!dragTaskId || ownerCode === dragFromOwner) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'move';
+  const wrap = document.getElementById('list-' + ownerCode);
+  if (wrap) wrap.classList.add('drag-target-over');
+}
+
+function ownerDragLeave(event, ownerCode) {
+  const wrap = document.getElementById('list-' + ownerCode);
+  if (wrap) wrap.classList.remove('drag-target-over');
+}
+
+async function ownerDrop(event, newOwner) {
+  event.preventDefault();
+  const taskId = dragTaskId;
+  const oldOwner = dragFromOwner;
+  taskDragEnd();
+
+  if (!taskId || newOwner === oldOwner) return;
+
+  // Optimistic UI update
+  const task = allTasks.find(t => t.id == taskId);
+  if (!task) return;
+  task.owner = newOwner;
+
+  render();
+  showToast('Reassigning task…');
+
+  const r = await fetch(API + 'tasks.php?id=' + taskId, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ owner: newOwner })
+  });
+  const d = await r.json();
+  if (d.success || d.id) {
+    updateKPIs(computeKPI(getTasksForCurrentFilter()));
+    showToast('Task moved to ' + (getOwner(newOwner).name || newOwner) + ' ✓');
+  } else {
+    // Revert on failure
+    task.owner = oldOwner;
+    render();
+    showToast('Failed to reassign task');
+  }
+}
+
+// ── EXPORT TO PDF ─────────────────────────────────────────────────────────────
+function exportToPDF() {
+  if (typeof window.jspdf === 'undefined') {
+    showToast('PDF library not loaded yet, try again in a moment');
+    return;
+  }
+
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+
+  const now         = new Date();
+  const dateStr     = now.toLocaleDateString('en-MY', { day: 'numeric', month: 'long', year: 'numeric' });
+  const monthLabel  = document.getElementById('month-select')?.selectedOptions[0]?.text || 'All';
+
+  // ── Cover / header ──────────────────────────────────────────────────────────
+  doc.setFillColor(17, 24, 39);
+  doc.rect(0, 0, 297, 25, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(16);
+  doc.setTextColor(16, 185, 129);
+  doc.text('Task Tracker', 14, 10);
+  doc.setFontSize(9);
+  doc.setTextColor(100, 100, 100);
+  doc.text('Export: ' + monthLabel + '  •  Generated: ' + dateStr, 14, 17);
+
+  // ── KPI strip ───────────────────────────────────────────────────────────────
+  const kpiTasks = getTasksForCurrentFilter();
+  const kpi      = computeKPI(kpiTasks);
+  const kpiItems = [
+    { label: 'Total',       val: kpi.total },
+    { label: 'Not started', val: kpi.todo  },
+    { label: 'In progress', val: kpi.inprog },
+    { label: 'Done',        val: kpi.done  },
+    { label: 'Completion',  val: kpi.total ? Math.round(kpi.done / kpi.total * 100) + '%' : '0%' },
+  ];
+  let kx = 14;
+  kpiItems.forEach(k => {
+    doc.setFillColor(241, 242, 245);
+    doc.roundedRect(kx, 28, 50, 14, 2, 2, 'F');
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7);
+    doc.setTextColor(107, 114, 128);
+    doc.text(k.label, kx + 4, 33);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(13);
+    doc.setTextColor(17, 24, 39);
+    doc.text(String(k.val), kx + 4, 40);
+    kx += 54;
+  });
+
+  // ── Per-owner tables ─────────────────────────────────────────────────────────
+  let startY = 48;
+
+  const visibleOwners = allOwners.filter(o => {
+    if (isAdmin && activeDepartment !== 'all' && o.department !== activeDepartment) return false;
+    return true;
+  });
+
+  visibleOwners.forEach(owner => {
+    const tasks = sortedTasks(filteredTasks(owner.owner_code));
+    if (!tasks.length) return;
+
+    // Owner heading
+    if (startY > 175) { doc.addPage(); startY = 14; }
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.setTextColor(17, 24, 39);
+    doc.text(owner.name + (owner.department ? '  [' + owner.department + ']' : ''), 14, startY + 5);
+    startY += 8;
+
+    const tableData = tasks.map((t, i) => {
+      const priMap   = { high: 'High', med: 'Medium', low: 'Low' };
+      const statMap  = { todo: 'Not started', inprog: 'In progress', done: 'Done' };
+      const due      = t.due_date ? new Date(t.due_date).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+      return [
+        i + 1,
+        t.name,
+        t.category,
+        priMap[t.priority]  || t.priority,
+        statMap[t.status]   || t.status,
+        due,
+        t.sub_done + '/' + t.sub_total,
+      ];
+    });
+
+    doc.autoTable({
+      head: [['#', 'Task', 'Category', 'Priority', 'Status', 'Due', 'Sub-tasks']],
+      body: tableData,
+      startY,
+      margin: { left: 14, right: 14 },
+      styles: { fontSize: 8, cellPadding: 2.5, font: 'helvetica', textColor: [17, 24, 39] },
+      headStyles: { fillColor: [17, 24, 39], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8 },
+      columnStyles: {
+        0: { cellWidth: 8 },
+        1: { cellWidth: 80 },
+        2: { cellWidth: 40 },
+        3: { cellWidth: 22 },
+        4: { cellWidth: 26 },
+        5: { cellWidth: 28 },
+        6: { cellWidth: 18 },
+      },
+      didParseCell: (data) => {
+        if (data.section === 'body') {
+          const status = tasks[data.row.index]?.status;
+          if (status === 'done')   { data.cell.styles.textColor = [15, 118, 101]; }
+          if (status === 'inprog') { data.cell.styles.textColor = [136, 84, 0]; }
+        }
+        // Priority colour
+        if (data.section === 'body' && data.column.index === 3) {
+          const pri = tasks[data.row.index]?.priority;
+          if (pri === 'high') data.cell.styles.textColor = [185, 28, 28];
+          if (pri === 'med')  data.cell.styles.textColor = [161, 98, 7];
+          if (pri === 'low')  data.cell.styles.textColor = [21, 128, 61];
+        }
+      },
+      didDrawPage: (data) => { startY = data.cursor.y + 6; },
+    });
+
+    startY = doc.lastAutoTable.finalY + 8;
+  });
+
+  // ── Footer on every page ─────────────────────────────────────────────────────
+  const pageCount = doc.internal.getNumberOfPages();
+  for (let i = 1; i <= pageCount; i++) {
+    doc.setPage(i);
+    doc.setFontSize(7);
+    doc.setTextColor(150, 150, 150);
+    doc.text('Task Tracker  •  Page ' + i + ' of ' + pageCount, 14, 207);
+    doc.text('Exported ' + dateStr, 210, 207, { align: 'right' });
+  }
+
+  // ── Save ─────────────────────────────────────────────────────────────────────
+  const filename = 'tasks-' + now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2,'0') + '.pdf';
+  doc.save(filename);
+  showToast('PDF exported ✓');
+}
+
 checkSession().then(() => scheduleMidnightRefresh());
 </script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+
 </body>
 </html>
