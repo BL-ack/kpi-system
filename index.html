@@ -953,7 +953,6 @@ async function addComment(taskId) {
   }
 }
 
-// ── STATUS CHANGE ─────────────────────────────────────────────────────────────
 async function changeStatus(id, sel) {
   const newStatus = sel.value;
   sel.className = 'status-sel ' + (newStatus === 'todo' ? '' : newStatus);
@@ -963,9 +962,31 @@ async function changeStatus(id, sel) {
   });
   const task = allTasks.find(t => t.id == id);
   if (task) task.status = newStatus;
+
+  // ── Auto-tick all subtasks when marking as Done ──────────────────────────
+  if (newStatus === 'done') {
+    const r = await fetch(API + 'tasks.php?id=' + id);
+    const t = await r.json();
+    const subtasks = t.subtasks || [];
+    const pending = subtasks.filter(s => Number(s.is_done) !== 1);
+    if (pending.length) {
+      await Promise.all(pending.map(s =>
+        fetch(API + 'subtasks.php?id=' + s.id, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ is_done: 1 })
+        })
+      ));
+      if (task) {
+        task.sub_done  = parseInt(task.sub_total) || 0;
+      }
+      // Refresh the open panel if it's visible
+      if (openPanels[id]) loadPanel(id);
+    }
+  }
+
   updateKPIs(computeKPI(allTasks));
   if (task) renderOwnerChart(task.owner);
-  // Re-render to reorder (done tasks to bottom)
   render();
   showToast('Status updated');
 }
