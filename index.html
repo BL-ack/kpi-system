@@ -517,7 +517,27 @@ function dueBadge(dueDate, status) {
 
 // ── PROGRESS DONUT CHART ─────────────────────────────────────────────────────
 function renderOwnerChart(ownerCode) {
-  const tasks = allTasks.filter(t => t.owner === ownerCode);
+  // ── Use month-filtered tasks instead of all tasks ──
+  const tasks = allTasks.filter(t => {
+    if (t.owner !== ownerCode) return false;
+
+    let taskYear = null, taskMonth = null;
+
+    if (t.due_date) {
+      const d = new Date(t.due_date);
+      if (!isNaN(d)) { taskYear = d.getFullYear(); taskMonth = d.getMonth(); }
+    } else if (t.created_at) {
+      const d = new Date(t.created_at);
+      if (!isNaN(d)) { taskYear = d.getFullYear(); taskMonth = d.getMonth(); }
+    }
+
+    if (taskYear === null || taskMonth === null) return false;
+
+    return (selectedYear === null && selectedMonth === null)
+      ? (taskYear === new Date().getFullYear() && taskMonth === new Date().getMonth())
+      : (taskYear === selectedYear && taskMonth === selectedMonth);
+  });
+
   const total  = tasks.length;
   const done   = tasks.filter(t => t.status === 'done').length;
   const inprog = tasks.filter(t => t.status === 'inprog').length;
