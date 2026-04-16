@@ -229,8 +229,8 @@ async function showApp() {
   populateOwnerSelect();
   initViewSwitcher();
   initMonthView();
-  populateMonthSelector();
   await loadTasks();
+  populateMonthSelector();
 }
 
 // ── OWNERS ──────────────────────────────────────────────────────────────────
@@ -335,23 +335,38 @@ function populateMonthSelector() {
   const now = new Date();
   const currentYear = now.getFullYear();
   const currentMonth = now.getMonth();
+  const currentKey = `${currentYear}-${currentMonth}`;
 
-  let options = `<option value="current" selected>This Month (${new Intl.DateTimeFormat('en-MY', { month: 'long' }).format(now)} ${currentYear})</option>`;
+  // Collect all month keys that have at least one task
+  const monthKeys = new Set();
 
-  // Show last 24 months
-  for (let i = 1; i <= 24; i++) {
-    const d = new Date(currentYear, currentMonth - i, 1);
-    const year = d.getFullYear();
-    const month = d.getMonth();
-    const monthName = new Intl.DateTimeFormat('en-MY', { month: 'long' }).format(d);
-    
-    const value = `${year}-${month}`;
-    const label = `${monthName} ${year}`;
-    
-    options += `<option value="${value}">${label}</option>`;
-  }
+  // Always include current month
+  monthKeys.add(currentKey);
 
-  select.innerHTML = options;
+  allTasks.forEach(t => {
+    const date = t.due_date ? new Date(t.due_date) : t.created_at ? new Date(t.created_at) : null;
+    if (date && !isNaN(date)) {
+      monthKeys.add(`${date.getFullYear()}-${date.getMonth()}`);
+    }
+  });
+
+  // Sort chronologically descending (most recent first)
+  const sorted = [...monthKeys].sort((a, b) => {
+    const [ay, am] = a.split('-').map(Number);
+    const [by, bm] = b.split('-').map(Number);
+    return by !== ay ? by - ay : bm - am;
+  });
+
+  const fmt = (year, month) =>
+    new Intl.DateTimeFormat('en-MY', { month: 'long', year: 'numeric' }).format(new Date(year, month));
+
+  select.innerHTML = sorted.map(key => {
+    const [y, m] = key.split('-').map(Number);
+    const isCurrent = key === currentKey;
+    const label = isCurrent ? `<i>${fmt(y, m)}</i>` : fmt(y, m);
+    const value = isCurrent ? 'current' : key;
+    return `<option value="${value}"${isCurrent ? ' selected' : ''}>${label}</option>`;
+  }).join('');
 }
 
 function changeMonthFilter() {
@@ -1608,148 +1623,12 @@ async function ownerDrop(event, newOwner) {
   }
 }
 
-// ── EXPORT TO PDF ─────────────────────────────────────────────────────────────
-function exportToPDF() {
-  if (typeof window.jspdf === 'undefined') {
-    showToast('PDF library not loaded yet, try again in a moment');
-    return;
-  }
-
-  const { jsPDF } = window.jspdf;
-  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-
-  const now         = new Date();
-  const dateStr     = now.toLocaleDateString('en-MY', { day: 'numeric', month: 'long', year: 'numeric' });
-  const monthLabel  = document.getElementById('month-select')?.selectedOptions[0]?.text || 'All';
-
-  // ── Cover / header ──────────────────────────────────────────────────────────
-  doc.setFillColor(17, 24, 39);
-  doc.rect(0, 0, 297, 25, 'F');
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(16);
-  doc.setTextColor(16, 185, 129);
-  doc.text('Task Tracker', 14, 10);
-  doc.setFontSize(9);
-  doc.setTextColor(100, 100, 100);
-  doc.text('Export: ' + monthLabel + '  •  Generated: ' + dateStr, 14, 17);
-
-  // ── KPI strip ───────────────────────────────────────────────────────────────
-  const kpiTasks = getTasksForCurrentFilter();
-  const kpi      = computeKPI(kpiTasks);
-  const kpiItems = [
-    { label: 'Total',       val: kpi.total },
-    { label: 'Not started', val: kpi.todo  },
-    { label: 'In progress', val: kpi.inprog },
-    { label: 'Done',        val: kpi.done  },
-    { label: 'Completion',  val: kpi.total ? Math.round(kpi.done / kpi.total * 100) + '%' : '0%' },
-  ];
-  let kx = 14;
-  kpiItems.forEach(k => {
-    doc.setFillColor(241, 242, 245);
-    doc.roundedRect(kx, 28, 50, 14, 2, 2, 'F');
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7);
-    doc.setTextColor(107, 114, 128);
-    doc.text(k.label, kx + 4, 33);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(13);
-    doc.setTextColor(17, 24, 39);
-    doc.text(String(k.val), kx + 4, 40);
-    kx += 54;
-  });
-
-  // ── Per-owner tables ─────────────────────────────────────────────────────────
-  let startY = 48;
-
-  const visibleOwners = allOwners.filter(o => {
-    if (isAdmin && activeDepartment !== 'all' && o.department !== activeDepartment) return false;
-    return true;
-  });
-
-  visibleOwners.forEach(owner => {
-    const tasks = sortedTasks(filteredTasks(owner.owner_code));
-    if (!tasks.length) return;
-
-    // Owner heading
-    if (startY > 175) { doc.addPage(); startY = 14; }
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
-    doc.setTextColor(17, 24, 39);
-    doc.text(owner.name + (owner.department ? '  [' + owner.department + ']' : ''), 14, startY + 5);
-    startY += 8;
-
-    const tableData = tasks.map((t, i) => {
-      const priMap   = { high: 'High', med: 'Medium', low: 'Low' };
-      const statMap  = { todo: 'Not started', inprog: 'In progress', done: 'Done' };
-      const due      = t.due_date ? new Date(t.due_date).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
-      return [
-        i + 1,
-        t.name,
-        t.category,
-        priMap[t.priority]  || t.priority,
-        statMap[t.status]   || t.status,
-        due,
-        t.sub_done + '/' + t.sub_total,
-      ];
-    });
-
-    doc.autoTable({
-      head: [['#', 'Task', 'Category', 'Priority', 'Status', 'Due', 'Sub-tasks']],
-      body: tableData,
-      startY,
-      margin: { left: 14, right: 14 },
-      styles: { fontSize: 8, cellPadding: 2.5, font: 'helvetica', textColor: [17, 24, 39] },
-      headStyles: { fillColor: [17, 24, 39], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8 },
-      columnStyles: {
-        0: { cellWidth: 8 },
-        1: { cellWidth: 80 },
-        2: { cellWidth: 40 },
-        3: { cellWidth: 22 },
-        4: { cellWidth: 26 },
-        5: { cellWidth: 28 },
-        6: { cellWidth: 18 },
-      },
-      didParseCell: (data) => {
-        if (data.section === 'body') {
-          const status = tasks[data.row.index]?.status;
-          if (status === 'done')   { data.cell.styles.textColor = [15, 118, 101]; }
-          if (status === 'inprog') { data.cell.styles.textColor = [136, 84, 0]; }
-        }
-        // Priority colour
-        if (data.section === 'body' && data.column.index === 3) {
-          const pri = tasks[data.row.index]?.priority;
-          if (pri === 'high') data.cell.styles.textColor = [185, 28, 28];
-          if (pri === 'med')  data.cell.styles.textColor = [161, 98, 7];
-          if (pri === 'low')  data.cell.styles.textColor = [21, 128, 61];
-        }
-      },
-      didDrawPage: (data) => { startY = data.cursor.y + 6; },
-    });
-
-    startY = doc.lastAutoTable.finalY + 8;
-  });
-
-  // ── Footer on every page ─────────────────────────────────────────────────────
-  const pageCount = doc.internal.getNumberOfPages();
-  for (let i = 1; i <= pageCount; i++) {
-    doc.setPage(i);
-    doc.setFontSize(7);
-    doc.setTextColor(150, 150, 150);
-    doc.text('Task Tracker  •  Page ' + i + ' of ' + pageCount, 14, 207);
-    doc.text('Exported ' + dateStr, 210, 207, { align: 'right' });
-  }
-
-  // ── Save ─────────────────────────────────────────────────────────────────────
-  const filename = 'tasks-' + now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2,'0') + '.pdf';
-  doc.save(filename);
-  showToast('PDF exported ✓');
-}
-
 checkSession().then(() => scheduleMidnightRefresh());
 </script>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script src="js/export.js"></script>
 
 </body>
 </html>
