@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Task Tracker</title>
-<link rel="shortcut icon" href="/assets/icon.png" type="image/png">
+<link rel="shortcut icon" href="/widget/task_tracker/assets/icon.png" type="image/png">
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;1,9..40,300&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/index.css">
 </head>
@@ -660,9 +660,14 @@ function filteredTasks(owner) {
 
 // Sort: done tasks go to bottom; within each group preserve original order
 function sortedTasks(tasks) {
-  const active = tasks.filter(t => t.status !== 'done');
-  const done   = tasks.filter(t => t.status === 'done');
-  return [...active, ...done];
+  const statusOrder   = { inprog: 0, todo: 1, done: 2 };
+  const priorityOrder = { high: 0, med: 1, low: 2 };
+
+  return [...tasks].sort((a, b) => {
+    const statusDiff = (statusOrder[a.status] ?? 99) - (statusOrder[b.status] ?? 99);
+    if (statusDiff !== 0) return statusDiff;
+    return (priorityOrder[a.priority] ?? 99) - (priorityOrder[b.priority] ?? 99);
+  });
 }
 
 function priClass(p) { return p === 'high' ? 'badge-high' : p === 'med' ? 'badge-med' : 'badge-low'; }
@@ -759,33 +764,6 @@ function render() {
 
     tasks.forEach(t => { if (openPanels[t.id]) loadPanel(t.id); });
   });
-}
-
-// ── COPY TASK TO CLIPBOARD ───────────────────────────────────────────────────────────────────
-async function copyTaskToClipboard(taskId) {
-  const r = await fetch(API + 'tasks.php?id=' + taskId);
-  const t = await r.json();
-
-  const priLabel = t.priority === 'high' ? 'High' : t.priority === 'med' ? 'Medium' : 'Low';
-  const statusLabel = t.status === 'done' ? 'Done' : t.status === 'inprog' ? 'In Progress' : 'Not Started';
-
-  let text = `Task: ${t.name}\n`;
-  text += `Category: ${t.category}\n`;
-  text += `Priority: ${priLabel}\n`;
-  text += `Status: ${statusLabel}\n`;
-  if (t.due_date) text += `Due: ${t.due_date}\n`;
-  if (t.scope)    text += `Scope: ${t.scope}\n`;
-
-  if (t.subtasks && t.subtasks.length) {
-    text += `\nSub-tasks:\n`;
-    t.subtasks.forEach((s, i) => {
-      const done = Number(s.is_done) === 1 ? '✅' : '⬜';
-      text += `  ${done} ${i + 1}. ${s.label}\n`;
-    });
-  }
-
-  await navigator.clipboard.writeText(text);
-  showToast('📋 Copied to clipboard!');
 }
 
 // ── PANELS ───────────────────────────────────────────────────────────────────
@@ -1342,19 +1320,7 @@ document.getElementById('btn-convert').onclick = async () => {
   }
 };
 
-// ── UTILS ─────────────────────────────────────────────────────────────────────
-function esc(str) {
-  return String(str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-}
 
-let toastTimer;
-function showToast(msg) {
-  const el = document.getElementById('toast');
-  el.textContent = msg;
-  el.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2500);
-}
 
 // ── VIEW SWITCHING ───────────────────────────────────────────────────────────
 let activeView = 'tasks';
@@ -1400,13 +1366,6 @@ function renderMonthView() {
   document.getElementById('mv-label').textContent = `${MONTH_NAMES[mvMonth]} ${mvYear}`;
 
   const container = document.getElementById('month-content');
-
-  // ── Determine date range to display: 3 months (prev, current, next) centered on mvMonth
-  // For the summary, we show: tasks due this month + tasks created this month
-  // Group: show all 12 months that have tasks, highlight current
-
-  // Build month buckets for all tasks
-  // "month key" = YYYY-MM
   const buckets = {}; // { 'YYYY-MM': { due: [], created: [] } }
 
   allTasks.forEach(t => {
@@ -1527,22 +1486,6 @@ function mvTaskPill(t, mode) {
     </div>`;
 }
 
-// ── INIT ──────────────────────────────────────────────────────────────────────
-
-// Auto-refresh when the month rolls over (midnight detection)
-function scheduleMidnightRefresh() {
-  const now  = new Date();
-  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 5);
-  // +5 seconds past midnight so the server date is definitely in the new month
-  const msUntilMidnight = next - now;
-  setTimeout(() => {
-    // Full reload: clears allTasks, re-fetches everything, re-renders with new month filter
-    loadTasks();
-    showToast('🗓️ New month — refreshed!');
-    scheduleMidnightRefresh(); // reschedule for the next midnight
-  }, msUntilMidnight);
-}
-
 // ── DRAG TASKS BETWEEN OWNERS ────────────────────────────────────────────────
 let dragTaskId   = null;
 let dragFromOwner = null;
@@ -1629,6 +1572,7 @@ checkSession().then(() => scheduleMidnightRefresh());
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script src="js/export.js"></script>
+<script src="js/utils.js"></script>
 
 </body>
 </html>
