@@ -58,7 +58,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min
 /* TOP NAV */
 .nav{
   position:sticky;top:0;z-index:100;
-  background:rgba(248,249,250,.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  background:#05060a;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
   border-bottom:1px solid var(--border);padding:0 1.5rem;
   display:flex;align-items:center;gap:1rem;height:56px;
 }
@@ -165,11 +165,10 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min
 /* TASK ROW */
 .task-row{border-bottom:1px solid var(--border);transition:background .1s}
 .task-row:last-child{border-bottom:none}
-.task-row:hover{background:#FAFAF7}
 
 /* Done tasks appear visually subdued */
 .task-row-done{opacity:.65}
-.task-row-done:hover{opacity:.85;background:#FAFAF7}
+.task-row-done:hover{opacity:.85;background:#d8deff}
 
 /* Divider before first done task */
 .task-row-done-first{border-top:2px dashed var(--border)}
@@ -874,3 +873,63 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min
   text-decoration: none;
 }
 .export-pdf-btn:hover { color: var(--ink); border-color: var(--ink); }
+
+/* ── THEMES ─────────────────────────────────────────── */
+[data-theme="dark"] { /* default, already set in :root */ }
+
+[data-theme="dark"] {
+  --bg: #0f1117;
+  --surface: #1a1d27;
+  --surface2: #22263a;
+  --border: #2e3347;
+  --text: #e8eaf0;
+  --text2: #9ca3af;
+  --text3: #6b7280;
+  --ink: #e8eaf0;
+  --ink-inv: #0f1117;
+  --lime: #10b981;
+  --high: #f87171;
+  --high-bg: #2d1515;
+  --med: #fbbf24;
+  --med-bg: #2d2210;
+  --low: #34d399;
+  --low-bg: #0d2d1e;
+}
+
+[data-theme="midnight"] {
+  --bg: #05060a;
+  --surface: #0e1016;
+  --surface2: #161820;
+  --border: #1e2130;
+  --text: #515d82;
+  --text2: #7b82a0;
+  --text3: #525870;
+  --ink: #818cf8;
+  --ink-inv: #05060a;
+  --lime: #515d82;
+  --high: #f87171;
+  --high-bg: #200d0d;
+  --med: #fb923c;
+  --med-bg: #1f1208;
+  --low: #34d399;
+  --low-bg: #081a12;
+}
+
+
+/* Theme switcher button */
+.theme-btn {
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: transform .15s, border-color .15s;
+  flex-shrink: 0;
+}
+.theme-btn:hover { transform: scale(1.15); }
+.theme-btn.active { border-color: var(--ink); }
+.theme-picker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+}

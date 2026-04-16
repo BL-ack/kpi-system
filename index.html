@@ -38,6 +38,11 @@
       <button class="nav-tab" data-view="month">Month</button>
     </div>
     <div class="nav-spacer"></div>
+    <div class="theme-picker" id="theme-picker">
+      <button class="theme-btn active" data-theme="light"  title="Light"    style="background:#f8f9fa;border-color:#111"></button>
+      <button class="theme-btn"        data-theme="dark"   title="Dark"     style="background:#1a1d27"></button>
+      <button class="theme-btn"        data-theme="midnight" title="Midnight" style="background:#818cf8"></button>
+    </div>
     <div class="nav-user">
       <div class="nav-avatar" id="nav-av">?</div>
       <span id="nav-name"></span>
@@ -1645,6 +1650,28 @@ async function ownerDrop(event, newOwner) {
 }
 
 checkSession().then(() => scheduleMidnightRefresh());
+
+// ── THEME SWITCHER ───────────────────────────────────
+function initTheme() {
+  const saved = localStorage.getItem('tt-theme') || 'light';
+  applyTheme(saved);
+}
+
+function applyTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme);
+  localStorage.setItem('tt-theme', theme);
+  document.querySelectorAll('.theme-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.theme === theme);
+  });
+}
+
+document.getElementById('theme-picker').addEventListener('click', e => {
+  const btn = e.target.closest('.theme-btn');
+  if (btn) applyTheme(btn.dataset.theme);
+});
+
+initTheme();
+
 </script>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
