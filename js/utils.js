@@ -52,3 +52,22 @@ function scheduleMidnightRefresh() {
     scheduleMidnightRefresh(); // reschedule for the next midnight
   }, msUntilMidnight);
 }
+
+function toggleAvatarMenu() {
+  const menu = document.getElementById('avatar-menu');
+  const isOpen = menu.style.display === 'block';
+  menu.style.display = isOpen ? 'none' : 'block';
+}
+
+function closeAvatarMenu() {
+  document.getElementById('avatar-menu').style.display = 'none';
+}
+
+// Close when clicking outside
+document.addEventListener('click', e => {
+  const av = document.getElementById('nav-av');
+  const menu = document.getElementById('avatar-menu');
+  if (menu && av && !av.contains(e.target) && !menu.contains(e.target)) {
+    menu.style.display = 'none';
+  }
+});

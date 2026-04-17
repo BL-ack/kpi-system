@@ -8,6 +8,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;1,9..40,300&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/index.css">
 <script src="js/theme.js"></script>
+<script src="js/export.js"></script>
+<script src="js/utils.js"></script>
 </head>
 <body>
 
@@ -44,10 +46,40 @@
       <button class="theme-btn"        data-theme="dark"   title="Dark"     style="background:#1a1d27"></button>
       <button class="theme-btn"        data-theme="midnight" title="Midnight" style="background:#818cf8"></button>
     </div>
-    <div class="nav-user">
-      <div class="nav-avatar" id="nav-av">?</div>
-      <span id="nav-name"></span>
-      <button class="nav-logout" id="logout-btn">Sign out</button>
+    <div class="nav-user" style="position:relative">
+      <div class="nav-avatar" id="nav-av" onclick="toggleAvatarMenu()" title="Menu">?</div>
+
+      <div class="avatar-menu" id="avatar-menu" style="
+        display:none; position:absolute; top:calc(100% + 10px); right:0;
+        width:220px; background:var(--surface); border:1px solid var(--border);
+        border-radius:var(--r); box-shadow:0 4px 24px rgba(0,0,0,.1);
+        z-index:999; overflow:hidden;
+      ">
+        <div style="padding:14px 16px; border-bottom:1px solid var(--border)">
+          <div style="font-size:14px; font-weight:600; color:var(--ink)" id="menu-name">—</div>
+          <div style="font-size:12px; color:var(--text3); margin-top:2px" id="menu-email">—</div>
+        </div>
+
+        <div style="padding:6px 0; border-bottom:1px solid var(--border)">
+          <div style="font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:.06em; color:var(--text3); padding:6px 16px 4px">Views</div>
+          <a href="analytics.html" class="menu-item-link">
+            <span>📊</span> Analytics
+          </a>
+        </div>
+
+        <div style="padding:6px 0; border-bottom:1px solid var(--border)">
+          <div style="font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:.06em; color:var(--text3); padding:6px 16px 4px">Export</div>
+          <button class="menu-item-link" onclick="exportToPDF(); closeAvatarMenu()">
+            <span>📄</span> Export as PDF
+          </button>
+        </div>
+
+        <div style="padding:6px 0">
+          <button class="menu-item-link" id="logout-btn" style="color:var(--high)">
+            <span>↩</span> Sign out
+          </button>
+        </div>
+      </div>
     </div>
   </nav>
 
@@ -64,9 +96,6 @@
           <select id="month-select" onchange="changeMonthFilter()">
           </select>
         </div>
-        
-        <a href="analytics.html" style="display:inline-flex;align-items:center;gap:6px;font-family:'Syne',sans-serif;font-size:13px;font-weight:600;color:var(--text2);background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:8px 16px;text-decoration:none;transition:all .15s" onmouseover="this.style.color='var(--ink)'" onmouseout="this.style.color='var(--text2)'">📊 Analytics</a>
-        <button class="export-pdf-btn" onclick="exportToPDF()">📄 Export PDF</button>
         <button class="add-task-btn hidden" id="add-task-btn">+ Add task</button>
       </div>
     </div>
@@ -226,8 +255,9 @@ async function showApp() {
     document.getElementById('app').style.display = 'block';
     setTimeout(() => document.getElementById('app').classList.add('visible'), 10);
   }, 300);
-  document.getElementById('nav-name').textContent = currentUser.name;
   document.getElementById('nav-av').textContent   = (currentUser.name || 'U')[0].toUpperCase();
+  document.getElementById('menu-name').textContent = currentUser.name;
+  document.getElementById('menu-email').textContent = currentUser.email || '';
   document.getElementById('add-task-btn').classList.remove('hidden');
 
   await loadOwners();
@@ -1599,8 +1629,6 @@ checkSession().then(() => scheduleMidnightRefresh());
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
-<script src="js/export.js"></script>
-<script src="js/utils.js"></script>
 
 </body>
 </html>
