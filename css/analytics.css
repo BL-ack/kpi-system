@@ -1,4 +1,4 @@
-/* analytics.css — inherits the same design tokens as index.css */
+/* analytics.css — Inherits design tokens from index.css */
 
 .analytics-page {
   padding: 32px 0 80px;
@@ -43,14 +43,17 @@
   color: var(--text2);
   background: var(--surface2);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   padding: 8px 16px;
   text-decoration: none;
   cursor: pointer;
   transition: all .15s;
   white-space: nowrap;
 }
-.back-btn:hover { background: var(--border); color: var(--ink); }
+.back-btn:hover { 
+  background: var(--border); 
+  color: var(--ink); 
+}
 
 /* ── Chart grid ─────────────────────────────────────────────────────────── */
 .charts-grid {
@@ -59,7 +62,7 @@
   gap: 20px;
 }
 
-/* span helpers */
+/* span helpers (All original columns preserved) */
 .col-12 { grid-column: span 12; }
 .col-8  { grid-column: span 8; }
 .col-7  { grid-column: span 7; }
@@ -79,6 +82,7 @@
   padding: 24px 24px 20px;
   position: relative;
   overflow: hidden;
+  box-shadow: var(--shadow); /* Added global shadow token */
 }
 
 .chart-card::before {
@@ -90,9 +94,10 @@
   border-radius: 2px 2px 0 0;
 }
 
+/* Accent bars mapped to theme status tokens */
 .card-accent-green::before  { background: var(--low); }
 .card-accent-yellow::before { background: var(--med); }
-.card-accent-red::before    { background: var(--high, #ef4444); }
+.card-accent-red::before    { background: var(--high); }
 .card-accent-lime::before   { background: var(--lime); }
 
 .chart-card-header {
@@ -164,7 +169,7 @@
 .line-completed { stroke: var(--low); }
 
 .area-path {
-  opacity: .08;
+  opacity: .1; /* Balanced for dark and light modes */
 }
 .area-created   { fill: var(--ink); }
 .area-completed { fill: var(--low); }
@@ -231,7 +236,7 @@
 
 .owner-stack-track {
   height: 20px;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   overflow: hidden;
   display: flex;
   background: var(--surface2);
@@ -321,7 +326,7 @@
   left: 50%;
   transform: translateX(-50%);
   background: var(--ink);
-  color: var(--lime);
+  color: var(--ink-inv); /* Corrected for accessibility in Midnight theme */
   font-size: 10px;
   white-space: nowrap;
   padding: 3px 7px;
@@ -414,15 +419,16 @@
 #chart-tooltip {
   position: fixed;
   background: var(--ink);
-  color: #fff;
+  color: var(--ink-inv);
   font-family: 'DM Sans', sans-serif;
   font-size: 12px;
   padding: 6px 10px;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
   pointer-events: none;
   z-index: 1000;
   white-space: nowrap;
   opacity: 0;
   transition: opacity .15s;
+  box-shadow: var(--shadow);
 }
 #chart-tooltip.visible { opacity: 1; }

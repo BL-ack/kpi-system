@@ -7,6 +7,7 @@
 <link rel="shortcut icon" href="/widget/task_tracker/assets/icon.png" type="image/png">
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;1,9..40,300&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/index.css">
+<script src="js/theme.js"></script>
 </head>
 <body>
 
@@ -1593,27 +1594,6 @@ async function ownerDrop(event, newOwner) {
 }
 
 checkSession().then(() => scheduleMidnightRefresh());
-
-// ── THEME SWITCHER ───────────────────────────────────
-function initTheme() {
-  const saved = localStorage.getItem('tt-theme') || 'light';
-  applyTheme(saved);
-}
-
-function applyTheme(theme) {
-  document.documentElement.setAttribute('data-theme', theme);
-  localStorage.setItem('tt-theme', theme);
-  document.querySelectorAll('.theme-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.theme === theme);
-  });
-}
-
-document.getElementById('theme-picker').addEventListener('click', e => {
-  const btn = e.target.closest('.theme-btn');
-  if (btn) applyTheme(btn.dataset.theme);
-});
-
-initTheme();
 
 </script>
 
