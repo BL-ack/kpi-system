@@ -955,3 +955,117 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min
   gap: 6px;
   padding: 0 4px;
 }
+
+.install-app-btn {
+  padding: 7px 16px;
+  background: var(--ink);
+  color: var(--lime);
+  border: none;
+  border-radius: var(--r-sm);
+  font-family: 'Syne', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: all .15s;
+}
+
+.install-app-btn:hover {
+  opacity: 0.9;
+  transform: translateY(-1px);
+}
+
+/* ── TRASH FAB ───────────────────────────────────────── */
+#trash-fab {
+  position: fixed;
+  bottom: 2rem;
+  right: 1.5rem;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 2px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  cursor: pointer;
+  z-index: 150;
+  box-shadow: 0 4px 16px rgba(0,0,0,.12);
+  transition: all .2s ease;
+  flex-direction: column;
+  gap: 1px;
+}
+#trash-fab:hover {
+  transform: scale(1.08);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2);
+}
+#trash-fab.trash-fab-active {
+  transform: scale(1.2);
+  background: var(--high-bg);
+  border-color: var(--high);
+  box-shadow: 0 8px 32px rgba(46, 43, 43, 0.35);
+}
+#trash-fab-count {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  background: var(--high);
+  color: #fff;
+  font-family: 'Syne', sans-serif;
+  font-size: 10px;
+  font-weight: 800;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ── TRASH CARDS ─────────────────────────────────────── */
+.trash-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  opacity: .85;
+  transition: opacity .15s, box-shadow .15s;
+}
+.trash-card:hover { opacity: 1; box-shadow: var(--shadow); }
+.trash-card-main {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 20px;
+}
+.trash-restore-btn {
+  padding: 7px 14px;
+  border: 1.5px solid var(--low);
+  border-radius: var(--r-sm);
+  background: var(--low-bg);
+  color: var(--low);
+  font-family: 'Syne', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all .15s;
+  white-space: nowrap;
+}
+.trash-restore-btn:hover { background: var(--low); color: #fff; }
+.trash-delete-btn {
+  padding: 7px 14px;
+  border: 1.5px solid var(--high);
+  border-radius: var(--r-sm);
+  background: var(--high-bg);
+  color: var(--high);
+  font-family: 'Syne', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all .15s;
+  white-space: nowrap;
+}
+.trash-delete-btn:hover { background: var(--high); color: #fff; }

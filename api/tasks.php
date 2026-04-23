@@ -34,7 +34,7 @@ if ($method === 'GET') {
     }
 
     // Task list with subtask completion counts
-    $where  = [];
+    $where  = ['t.trashed = 0'];   // ← exclude trashed tasks from all normal views
     $params = [];
 
     if (!empty($_GET['owner'])) {
@@ -62,10 +62,9 @@ if ($method === 'GET') {
                    (SELECT COUNT(*) FROM subtasks s WHERE s.task_id = t.id AND s.is_done = 1) AS sub_done,
                    (SELECT COUNT(*) FROM comments c WHERE c.task_id = t.id) AS comment_count
             FROM tasks t'
-            . $joinUsers;
-
-    if ($where) $sql .= ' WHERE ' . implode(' AND ', $where);
-    $sql .= ' ORDER BY t.owner ASC, t.task_number ASC';
+            . $joinUsers
+            . ' WHERE ' . implode(' AND ', $where)
+            . ' ORDER BY t.owner ASC, t.task_number ASC';
 
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
@@ -97,8 +96,8 @@ if ($method === 'POST') {
     $max = $pdo->query('SELECT MAX(task_number) FROM tasks')->fetchColumn();
 
     $stmt = $pdo->prepare(
-        'INSERT INTO tasks (task_number,owner,name,scope,category,priority,status,due_date)
-         VALUES (?,?,?,?,?,?,?,?)'
+        'INSERT INTO tasks (task_number,owner,name,scope,category,priority,status,due_date,trashed)
+         VALUES (?,?,?,?,?,?,?,?,0)'
     );
     $stmt->execute([
         ($max + 1),
@@ -145,7 +144,7 @@ if ($method === 'PUT') {
         // Members can only change status
         $allowedFields = ['status'];
     } else {
-        $allowedFields = ['name','scope','category','priority','status','due_date','owner'];
+        $allowedFields = ['name','scope','category','priority','status','due_date','owner','trashed','trashed_at'];
     }
 
     $updates = [];
