@@ -14,6 +14,166 @@
 <script src="js/theme.js"></script>
 <script src="js/export.js"></script>
 <script src="js/utils.js"></script>
+<style>
+/* ── SEARCH BAR ─────────────────────────────────────────────────────────── */
+.search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.search-input {
+  padding: 8px 12px 8px 34px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-family: inherit;
+  width: 220px;
+  transition: border-color .15s, width .2s;
+  outline: none;
+}
+.search-input:focus {
+  border-color: var(--ink);
+  width: 280px;
+}
+.search-icon {
+  position: absolute;
+  left: 10px;
+  color: var(--text3);
+  font-size: 14px;
+  pointer-events: none;
+  user-select: none;
+}
+.search-clear {
+  position: absolute;
+  right: 8px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--text3);
+  font-size: 14px;
+  padding: 0;
+  line-height: 1;
+  display: none;
+}
+.search-clear.visible { display: block; }
+
+/* ── COLLAPSE DONE ──────────────────────────────────────────────────────── */
+.collapse-done-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--surface2, rgba(0,0,0,.04));
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  color: var(--text3);
+  font-size: 11px;
+  font-weight: 500;
+  font-family: inherit;
+  padding: 4px 11px 4px 9px;
+  cursor: pointer;
+  transition: background .15s, color .15s, border-color .15s;
+  white-space: nowrap;
+  letter-spacing: .01em;
+  line-height: 1;
+}
+.collapse-done-btn:hover {
+  background: var(--surface2);
+  color: var(--ink);
+  border-color: var(--ink);
+}
+.collapse-done-btn .cdone-check {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--low, #22c55e);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 8px;
+  color: #fff;
+  line-height: 1;
+}
+.collapse-done-btn .cdone-chevron {
+  font-size: 9px;
+  transition: transform .2s;
+  display: inline-block;
+  opacity: .6;
+}
+.collapse-done-btn.is-collapsed .cdone-chevron {
+  transform: rotate(-90deg);
+}
+
+.done-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 6px;
+  cursor: pointer;
+  user-select: none;
+  padding: 6px 10px;
+  border-radius: var(--r-sm, 8px);
+  transition: background .12s;
+}
+.done-divider:hover {
+  background: var(--surface2, rgba(0,0,0,.03));
+}
+.done-divider-line {
+  flex: 1;
+  height: 1px;
+  background: var(--low, #22c55e);
+  opacity: .2;
+}
+.done-divider-inner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.done-divider-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--low, #22c55e);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  color: #fff;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.done-divider-label {
+  font-size: 11px;
+  color: var(--low, #22c55e);
+  font-weight: 600;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  opacity: .85;
+}
+.done-divider-count {
+  font-size: 10px;
+  background: var(--low, #22c55e);
+  color: #fff;
+  border-radius: 99px;
+  padding: 1px 6px;
+  font-weight: 600;
+  opacity: .8;
+}
+.done-divider-chevron {
+  font-size: 10px;
+  color: var(--low, #22c55e);
+  opacity: .6;
+  transition: transform .2s;
+  display: inline-block;
+}
+.done-divider.is-collapsed .done-divider-chevron {
+  transform: rotate(-90deg);
+}
+</style>
 </head>
 <body>
 
@@ -103,7 +263,20 @@
       <div>
         <h1>Task <em>Tracker</em></h1>
       </div>
-      <div style="display:flex;gap:10px;align-items:center">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <!-- SEARCH BAR -->
+        <div class="search-wrap">
+          <span class="search-icon">🔍</span>
+          <input
+            type="text"
+            class="search-input"
+            id="task-search"
+            placeholder="Search tasks…"
+            oninput="onSearchInput(this.value)"
+            autocomplete="off"
+          >
+          <button class="search-clear" id="search-clear" onclick="clearSearch()" title="Clear search">✕</button>
+        </div>
         <div class="month-selector">
           <select id="month-select" onchange="changeMonthFilter()">
           </select>
@@ -247,6 +420,34 @@ let selectedYear = null;
 let selectedMonth = null;   // 0-11 (null = current month)
 let activeDepartment = 'Tech';
 
+// ── SEARCH ──────────────────────────────────────────────────────────────────
+let searchQuery = '';
+
+function onSearchInput(val) {
+  searchQuery = val.trim().toLowerCase();
+  const clearBtn = document.getElementById('search-clear');
+  if (clearBtn) clearBtn.classList.toggle('visible', searchQuery.length > 0);
+  render();
+}
+
+function clearSearch() {
+  const inp = document.getElementById('task-search');
+  if (inp) inp.value = '';
+  searchQuery = '';
+  const clearBtn = document.getElementById('search-clear');
+  if (clearBtn) clearBtn.classList.remove('visible');
+  render();
+}
+
+// ── COLLAPSE DONE ────────────────────────────────────────────────────────────
+// Per-owner collapse state: { ownerCode: true/false }
+let collapseDone = {};
+
+function toggleCollapseDone(ownerCode) {
+  collapseDone[ownerCode] = !collapseDone[ownerCode];
+  render();
+}
+
 // ── AUTH ────────────────────────────────────────────────────────────────────
 async function checkSession() {
   const r = await fetch(API + 'auth.php');
@@ -326,6 +527,12 @@ function buildOwnerBlocks() {
           <p>${owner.department ? ` <span class="dept-tag">${esc(owner.department)}</span>` : ''}</p>
         </div>
         <div class="owner-cnt" id="cnt-${owner.owner_code}">—</div>
+        <button class="collapse-done-btn" id="collapse-btn-${esc(owner.owner_code)}"
+          onclick="toggleCollapseDone('${esc(owner.owner_code)}')">
+          <span class="cdone-check">✓</span>
+          <span class="cdone-text"></span>
+          <span class="cdone-chevron">▼</span>
+        </button>
       </div>
       <div class="owner-chart-wrap" id="chart-${owner.owner_code}">
         <!-- injected by renderOwnerChart() -->
@@ -702,7 +909,7 @@ function filteredTasks(owner) {
       }
     }
 
-    // If we couldn't determine a date, hide the task (except we still allow in-progress if they have a date)
+    // If we couldn't determine a date, hide the task
     if (taskYear === null || taskMonth === null) {
       return false;
     }
@@ -714,10 +921,17 @@ function filteredTasks(owner) {
     if (!isMatch) return false;
 
     // Apply active filter (priority / status / owner)
-    if (activeFilter === 'all') return true;
-    if (['high','med','low'].includes(activeFilter)) return t.priority === activeFilter;
-    if (['todo','inprog','done'].includes(activeFilter)) return t.status === activeFilter;
-    if (allOwners.some(o => o.owner_code === activeFilter)) return t.owner === activeFilter;
+    if (activeFilter !== 'all') {
+      if (['high','med','low'].includes(activeFilter) && t.priority !== activeFilter) return false;
+      if (['todo','inprog','done'].includes(activeFilter) && t.status !== activeFilter) return false;
+      if (allOwners.some(o => o.owner_code === activeFilter) && t.owner !== activeFilter) return false;
+    }
+
+    // ── Search filter ──────────────────────────────────────────────────────
+    if (searchQuery) {
+      const haystack = [t.name, t.scope, t.category, t.owner].join(' ').toLowerCase();
+      if (!haystack.includes(searchQuery)) return false;
+    }
 
     return true;
   });
@@ -755,6 +969,21 @@ function render() {
     document.getElementById('cnt-' + code).textContent = tasks.length;
     renderOwnerChart(code);
 
+    // Update collapse button label
+    const isDoneCollapsed = !!collapseDone[code];
+    const collapseBtn = document.getElementById('collapse-btn-' + code);
+    const doneTasks = tasks.filter(t => t.status === 'done');
+    if (collapseBtn) {
+      if (doneTasks.length === 0) {
+        collapseBtn.style.display = 'none';
+      } else {
+        collapseBtn.style.display = '';
+        const textSpan = collapseBtn.querySelector('.cdone-text');
+        if (textSpan) textSpan.textContent = isDoneCollapsed ? ` (${doneTasks.length})` : ``;
+        collapseBtn.classList.toggle('is-collapsed', isDoneCollapsed);
+      }
+    }
+
     const list = document.getElementById('list-' + code);
     if (tasks.length === 0) {
       list.innerHTML = '<div class="empty-state">No tasks here.</div>';
@@ -763,7 +992,11 @@ function render() {
 
     const canEdit = (t) => isAdmin || currentUser.owner_code === t.owner;
 
-    list.innerHTML = tasks.map(t => {
+    // Separate non-done and done
+    const activeTasks = tasks.filter(t => t.status !== 'done');
+    const doneTasks2  = tasks.filter(t => t.status === 'done');
+
+    const renderTask = (t) => {
       const pOpen    = openPanels[t.id];
       const tab      = activeTabs[t.id] || 'subs';
       const subDone  = parseInt(t.sub_done)  || 0;
@@ -825,7 +1058,34 @@ function render() {
           </div>
         </div>
       </div>`;
-    }).join('');
+    };
+
+    // Build HTML: active tasks first, then done divider + done tasks
+    let html = activeTasks.map(renderTask).join('');
+
+    if (doneTasks2.length > 0) {
+      const collapsedClass = isDoneCollapsed ? ' is-collapsed' : '';
+      html += `
+        <div class="done-divider${collapsedClass}" onclick="toggleCollapseDone('${esc(code)}')">
+          <div class="done-divider-line"></div>
+          <div class="done-divider-inner">
+            <div class="done-divider-dot">✓</div>
+            <div class="done-divider-label">Done</div>
+            <div class="done-divider-count">${doneTasks2.length}</div>
+            <div class="done-divider-chevron">▼</div>
+          </div>
+          <div class="done-divider-line"></div>
+        </div>`;
+      if (!isDoneCollapsed) {
+        html += doneTasks2.map(renderTask).join('');
+      }
+    }
+
+    if (!html) {
+      list.innerHTML = '<div class="empty-state">No tasks here.</div>';
+    } else {
+      list.innerHTML = html;
+    }
 
     tasks.forEach(t => { if (openPanels[t.id]) loadPanel(t.id); });
   });
@@ -1661,7 +1921,14 @@ let trashedTasks = [];
 async function loadTrash() {
   const r = await fetch(API + 'trash.php');
   const d = await r.json();
-  trashedTasks = d.tasks || [];
+  let tasks = d.tasks || [];
+
+  // ── FIX: non-admins only see their own trashed tasks ──────────────────────
+  if (!isAdmin && currentUser?.owner_code) {
+    tasks = tasks.filter(t => t.owner === currentUser.owner_code);
+  }
+
+  trashedTasks = tasks;
   renderTrash();
   updateTrashCount();
 }
