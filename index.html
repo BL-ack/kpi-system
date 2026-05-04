@@ -869,7 +869,6 @@ function render() {
             <div class="task-name">${esc(t.name)}</div>
             <div class="task-scope">${esc(t.scope)}</div>
             <div class="task-badges">
-              ${t._carriedForward ? `<span class="badge" style="background:var(--med);color:#fff;opacity:0.85">⏩ Carried</span>` : ''}
               <span class="badge badge-cat">${esc(t.category)}</span>
               <span class="badge ${priClass(t.priority)}">${priLabel(t.priority)}</span>
               ${badge}
