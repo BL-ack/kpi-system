@@ -666,6 +666,9 @@ function renderOwnerChart(ownerCode) {
 
     if (taskYear === null || taskMonth === null) return false;
 
+// Always include incomplete tasks regardless of month
+    if (t.status === 'todo' || t.status === 'inprog') return true;
+
     return (selectedYear === null && selectedMonth === null)
       ? (taskYear === new Date().getFullYear() && taskMonth === new Date().getMonth())
       : (taskYear === selectedYear && taskMonth === selectedMonth);
@@ -752,6 +755,17 @@ function filteredTasks(owner) {
     // If we couldn't determine a date, hide the task
     if (taskYear === null || taskMonth === null) {
       return false;
+    }
+
+    // Always show incomplete tasks regardless of month filter
+    if (t.status === 'todo' || t.status === 'inprog') {
+      const now = new Date();
+      const filterYear  = selectedYear  ?? now.getFullYear();
+      const filterMonth = selectedMonth ?? now.getMonth();
+      // Tag as carried forward if the task's date is from a different month
+      t._carriedForward = (taskYear !== null && taskMonth !== null) &&
+        (taskYear !== filterYear || taskMonth !== filterMonth);
+      return true;
     }
 
     const isMatch = (selectedYear === null && selectedMonth === null)
@@ -855,6 +869,7 @@ function render() {
             <div class="task-name">${esc(t.name)}</div>
             <div class="task-scope">${esc(t.scope)}</div>
             <div class="task-badges">
+              ${t._carriedForward ? `<span class="badge" style="background:var(--med);color:#fff;opacity:0.85">⏩ Carried</span>` : ''}
               <span class="badge badge-cat">${esc(t.category)}</span>
               <span class="badge ${priClass(t.priority)}">${priLabel(t.priority)}</span>
               ${badge}
