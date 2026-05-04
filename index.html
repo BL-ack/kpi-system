@@ -525,12 +525,12 @@ function getTasksForCurrentFilter() {
 
     if (taskYear === null || taskMonth === null) return false;
 
-    const now = new Date();
-    const viewYear  = selectedYear ?? now.getFullYear();
-    const viewMonth = selectedMonth ?? now.getMonth();
-    const taskIsPast = (taskYear < viewYear) || (taskYear === viewYear && taskMonth < viewMonth);
-    const isRollover = taskIsPast && (t.status === 'todo' || t.status === 'inprog');
-    return (taskYear === viewYear && taskMonth === viewMonth) || isRollover;
+    if (selectedYear === null && selectedMonth === null) {
+      const now = new Date();
+      return taskYear === now.getFullYear() && taskMonth === now.getMonth();
+    } else {
+      return taskYear === selectedYear && taskMonth === selectedMonth;
+    }
   });
 }
 
@@ -666,12 +666,12 @@ function renderOwnerChart(ownerCode) {
 
     if (taskYear === null || taskMonth === null) return false;
 
-    const now = new Date();
-    const viewYear  = selectedYear ?? now.getFullYear();
-    const viewMonth = selectedMonth ?? now.getMonth();
-    const taskIsPast = (taskYear < viewYear) || (taskYear === viewYear && taskMonth < viewMonth);
-    const isRollover = taskIsPast && (t.status === 'todo' || t.status === 'inprog');
-    return (taskYear === viewYear && taskMonth === viewMonth) || isRollover;
+// Always include incomplete tasks regardless of month
+    if (t.status === 'todo' || t.status === 'inprog') return true;
+
+    return (selectedYear === null && selectedMonth === null)
+      ? (taskYear === new Date().getFullYear() && taskMonth === new Date().getMonth())
+      : (taskYear === selectedYear && taskMonth === selectedMonth);
   });
 
   const total  = tasks.length;
@@ -824,7 +824,7 @@ function render() {
     renderOwnerChart(code);
 
     // Update collapse button label
-    const isDoneCollapsed = collapseDone[code] !== false; 
+    const isDoneCollapsed = !!collapseDone[code];
     const collapseBtn = document.getElementById('collapse-btn-' + code);
     const doneTasks = tasks.filter(t => t.status === 'done');
     if (collapseBtn) {
