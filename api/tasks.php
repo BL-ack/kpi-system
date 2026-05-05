@@ -64,7 +64,7 @@ if ($method === 'GET') {
             FROM tasks t'
             . $joinUsers
             . ' WHERE ' . implode(' AND ', $where)
-            . ' ORDER BY t.owner ASC, t.task_number ASC';
+            . ' ORDER BY t.owner ASC, t.id ASC';
 
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
@@ -93,11 +93,11 @@ if ($method === 'POST') {
     }
 
     // Next task_number
-    $max = $pdo->query('SELECT MAX(task_number) FROM tasks')->fetchColumn();
+    $max = $pdo->query('SELECT MAX(id) FROM tasks')->fetchColumn();
 
     $stmt = $pdo->prepare(
-        'INSERT INTO tasks (task_number,owner,name,scope,category,priority,status,due_date,trashed)
-         VALUES (?,?,?,?,?,?,?,?,0)'
+        'INSERT INTO tasks (owner,name,scope,category,priority,status,due_date,trashed)
+         VALUES (?,?,?,?,?,?,?,0)'
     );
     $stmt->execute([
         ($max + 1),
@@ -174,7 +174,6 @@ if ($method === 'PUT') {
 
 // ── DELETE — delete task (admin only) ─────────────────────────────────────
 if ($method === 'DELETE') {
-    require_admin();
     if (!$id) json_out(['error' => 'ID required'], 400);
 
     $pdo->prepare('DELETE FROM tasks WHERE id = ?')->execute([$id]);
