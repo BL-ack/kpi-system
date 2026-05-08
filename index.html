@@ -891,6 +891,7 @@ function render() {
             <div class="task-badges">
               <span class="badge badge-cat">${esc(t.category)}</span>
               <span class="badge ${priClass(t.priority)}">${priLabel(t.priority)}</span>
+                ${t.requested_by ? `<span class="badge badge-cat">📋 ${esc(t.requested_by)}</span>` : ''}
               ${badge}
             </div>
           </div>
