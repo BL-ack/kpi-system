@@ -11,6 +11,7 @@
 <link rel="apple-touch-icon" href="/assets/icon-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;1,9..40,300&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/index.css">
+<link rel="stylesheet" href="css/modal.css">
 <script src="js/theme.js"></script>
 <script src="js/export.js"></script>
 <script src="js/utils.js"></script>
@@ -193,53 +194,113 @@
   </div>
 </div>
 
-<!-- MODAL -->
+<!-- MODAL HTML -->
 <div class="modal-overlay" id="task-modal">
-  <div class="modal">
-    <h2 id="modal-title">Add Task</h2>
-    <input type="hidden" id="m-id">
-    <div class="form-row" style="background: var(--surface2); padding: 15px; border-radius: var(--r); margin-bottom: 20px; border: 1px dashed var(--border);">
-      <label style="color: var(--ink); font-weight: 700; margin-bottom: 8px; display: block;">✨ AI Smart Convert</label>
-      <textarea id="smart-input" placeholder="Paste task here... e.g. Add 100k credits to account AGB" style="min-height: 60px; margin-bottom: 10px; width: 100%; border: 1px solid var(--border); border-radius: var(--r-sm); padding: 8px;"></textarea>
-      <button type="button" class="btn-save" style="width: auto; padding: 8px 16px; font-size: 12px; background: var(--ink); color: var(--lime);" id="btn-convert">Convert with AI ↓</button>
+  <div class="tm-modal">
+ 
+    <!-- HEADER -->
+    <div class="tm-hd">
+      <h2 id="tm-title">Add Task</h2>
+      <button class="tm-close" id="tm-close-btn">✕</button>
     </div>
-    <hr style="margin-bottom: 20px; border: 0; border-top: 1px solid var(--border); opacity: 0.5;">
-    <div class="form-2col">
-      <div class="form-row">
-        <label>Owner <span id="m-owner-hint" style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--text3);font-size:10px;margin-left:4px;">— select one or more</span></label>
-        <div id="m-owner-chips" style="display:flex;flex-wrap:wrap;gap:7px;margin-top:2px;"></div>
-        <input type="hidden" id="m-owner">
-      </div>
-      <div class="form-row">
-        <label>Priority</label>
-        <select id="m-priority"><option value="high">High</option><option value="med">Medium</option><option value="low">Low</option></select>
-      </div>
+ 
+    <!-- AI STRIP -->
+    <div class="tm-ai">
+      <span class="tm-ai-label">✨ AI Convert</span>
+      <input type="text" class="tm-ai-input" id="tm-ai-input"
+        placeholder="Paste task description… e.g. Add 100k credits to account AGB">
+      <button class="tm-ai-btn" id="tm-ai-btn">Convert ↓</button>
     </div>
-    <div class="form-row"><label>Task name</label><input type="text" id="m-name" placeholder="e.g. Integrate Macrokiosk API"></div>
-    <div class="form-row"><label>Category</label><input type="text" id="m-cat" placeholder="e.g. API / Integration"></div>
-    <div class="form-row"><label>Scope / description</label><textarea id="m-scope" placeholder="Brief description of what this task covers…"></textarea></div>
-    <div class="form-2col">
-      <div class="form-row">
-        <label>Status</label>
-        <select id="m-status"><option value="todo">Not started</option><option value="inprog">In progress</option><option value="done">Done</option></select>
+ 
+    <!-- BODY -->
+    <div class="tm-body">
+ 
+      <!-- LEFT: task fields -->
+      <div class="tm-left">
+        <input type="hidden" id="tm-id">
+ 
+        <div style="margin-bottom:16px;">
+          <div class="tm-section-title">Task details</div>
+          <div class="tm-form-row">
+            <label>Task name</label>
+            <input type="text" id="tm-name" placeholder="e.g. Integrate Macrokiosk API">
+          </div>
+          <div class="tm-form-row">
+            <label>Category</label>
+            <input type="text" id="tm-cat" placeholder="e.g. API / Integration">
+          </div>
+          <div class="tm-form-row">
+            <label>Requested By</label>
+            <input type="text" id="tm-req" placeholder="e.g. Julian">
+          </div>
+          <div class="tm-form-row">
+            <label>Scope / description</label>
+            <textarea id="tm-scope" placeholder="Brief description of what this task covers…"></textarea>
+          </div>
+        </div>
+ 
+        <div>
+          <div class="tm-section-title">Assignment</div>
+          <div class="tm-form-row">
+            <label>Owner
+              <span style="font-weight:400;text-transform:none;letter-spacing:0;font-size:10px;margin-left:4px;color:var(--text3);">
+                — select one or more
+              </span>
+            </label>
+            <div class="tm-owner-chips" id="tm-owner-chips"></div>
+            <input type="hidden" id="tm-owner">
+          </div>
+          <div class="tm-2col">
+            <div class="tm-form-row">
+              <label>Priority</label>
+              <select id="tm-priority">
+                <option value="high">High</option>
+                <option value="med" selected>Medium</option>
+                <option value="low">Low</option>
+              </select>
+            </div>
+            <div class="tm-form-row">
+              <label>Status</label>
+              <select id="tm-status">
+                <option value="todo">Not started</option>
+                <option value="inprog">In progress</option>
+                <option value="done">Done</option>
+              </select>
+            </div>
+          </div>
+          <div class="tm-form-row">
+            <label>Due date (optional)</label>
+            <input type="date" id="tm-due">
+          </div>
+        </div>
       </div>
-      <div class="form-row"><label>Due date (optional)</label><input type="date" id="m-due"></div>
-    </div>
-
-    <!-- Editable subtask preview -->
-    <div id="subtask-preview-wrap">
-      <label style="display:block;font-size:11px;font-weight:500;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);margin-bottom:5px;">Sub-tasks</label>
-      <div id="subtask-preview-list"></div>
-      <div class="ps-add-row">
-        <input class="ps-add-input" id="ps-new-input" placeholder="Add a sub-task…">
-        <button class="ps-add-btn" id="ps-add-btn">Add</button>
+ 
+      <!-- RIGHT: subtasks -->
+      <div class="tm-right">
+        <div class="tm-right-hd">
+          <div class="tm-right-hd-row">
+            <span class="tm-right-title">Sub-tasks</span>
+            <span class="tm-sub-count" id="tm-sub-count">0</span>
+          </div>
+          <div class="tm-right-hint">Click ✎ to set dates, milestone & dependencies</div>
+        </div>
+ 
+        <div class="tm-sub-scroll" id="tm-sub-scroll"></div>
+ 
+        <div class="tm-add-row">
+          <input type="text" class="tm-add-input" id="tm-add-input" placeholder="Add a sub-task… press Enter">
+          <button class="tm-add-btn" id="tm-add-btn">Add</button>
+        </div>
       </div>
+ 
     </div>
-
-    <div class="modal-actions">
-      <button class="delete-btn hidden" id="modal-delete">Delete task</button>
-      <button class="btn-cancel" id="modal-cancel">Cancel</button>
-      <button class="btn-save" id="modal-save">Save task</button>
+ 
+    <!-- FOOTER -->
+    <div class="tm-ft">
+      <button class="tm-btn-del hidden" id="tm-delete-btn">Delete task</button>
+      <div class="tm-ft-spacer"></div>
+      <button class="tm-btn-cancel" id="tm-cancel-btn">Cancel</button>
+      <button class="tm-btn-save" id="tm-save-btn">Save task →</button>
     </div>
   </div>
 </div>
@@ -259,6 +320,7 @@ let isAdmin      = false;
 let selectedYear = null;
 let selectedMonth = null;   // 0-11 (null = current month)
 let activeDepartment = 'Tech';
+let selectedOwners = [];
 
 // ── SEARCH ──────────────────────────────────────────────────────────────────
 let searchQuery = '';
@@ -331,7 +393,6 @@ async function showApp() {
 
   await loadOwners();
   setupFilters();
-  populateOwnerSelect();
   initViewSwitcher();
   initMonthView();
   await loadTasks();
@@ -384,59 +445,6 @@ function buildOwnerBlocks() {
       ><div class="empty-state">Loading…</div></div>
     </div>
   `).join('');
-}
-
-// ── OWNER CHIP MULTI-PICKER ──────────────────────────────────────────────────
-// Tracks which owner codes are currently selected in the modal
-let selectedOwners = [];
-
-function populateOwnerSelect() {
-  renderOwnerChips();
-}
-
-function renderOwnerChips(preselect) {
-  const wrap = document.getElementById('m-owner-chips');
-  if (!wrap) return;
-
-  // On first render or explicit preselect, set selectedOwners
-  if (preselect !== undefined) {
-    selectedOwners = Array.isArray(preselect) ? preselect : [preselect];
-  } else if (!selectedOwners.length && allOwners.length) {
-    selectedOwners = [allOwners[0].owner_code];
-  }
-
-  const owners = allOwners.length ? allOwners : [{ owner_code:'A', name:'A' },{ owner_code:'B', name:'B' }];
-
-  wrap.innerHTML = owners.map(o => {
-    const on = selectedOwners.includes(o.owner_code);
-    return `<button type="button"
-      class="owner-chip${on ? ' on' : ''}"
-      data-code="${esc(o.owner_code)}"
-      onclick="toggleOwnerChip('${esc(o.owner_code)}')"
-    >${esc(o.name)}</button>`;
-  }).join('');
-
-  // sync hidden input (comma-separated for reference)
-  document.getElementById('m-owner').value = selectedOwners.join(',');
-
-  // Update subtask preview split hint
-  updateSubtaskPreview();
-}
-
-function toggleOwnerChip(code) {
-  const isEdit = !!document.getElementById('m-id').value;
-  if (isEdit) {
-    // In edit mode, only one owner at a time
-    selectedOwners = [code];
-  } else {
-    if (selectedOwners.includes(code)) {
-      if (selectedOwners.length === 1) return; // must keep at least one
-      selectedOwners = selectedOwners.filter(c => c !== code);
-    } else {
-      selectedOwners.push(code);
-    }
-  }
-  renderOwnerChips(selectedOwners);
 }
 
 // ── MONTH FILTER ─────────────────────────────────────────────────────────────
@@ -891,6 +899,7 @@ function render() {
             <div class="task-badges">
               <span class="badge badge-cat">${esc(t.category)}</span>
               <span class="badge ${priClass(t.priority)}">${priLabel(t.priority)}</span>
+                ${t.requested_by ? `<span class="badge badge-cat">📋 ${esc(t.requested_by)}</span>` : ''}
               ${badge}
             </div>
           </div>
@@ -907,6 +916,13 @@ function render() {
               <span class="meta-dot"></span>
               <button class="task-copy-btn" onclick="event.stopPropagation();copyTaskToClipboard(${t.id})" title="Copy task to clipboard">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              </button>
+              <span class="meta-dot"></span>
+              <button class="task-copy-btn" onclick="event.stopPropagation();openGanttChart(${t.id})" title="View Gantt chart">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="9" y2="18"/>
+                  <rect x="14" y="10" width="7" height="4" rx="1"/>
+                </svg>
               </button>
             </div>
           </div>
@@ -1001,17 +1017,49 @@ function renderSubs(taskId, subs) {
   }
 
   el.innerHTML = subs.map(s => {
-    const isDone = Number(s.is_done) === 1;
+    const isDone       = Number(s.is_done) === 1;
+    const isMilestone  = Number(s.milestone) === 1;
+
+    let dependsOn = [];
+    if (s.depends_on) {
+      try { dependsOn = typeof s.depends_on === 'string' ? JSON.parse(s.depends_on) : s.depends_on; }
+      catch (e) { dependsOn = []; }
+    }
+
+    // Overdue check
+    const isOverdue = s.due_date && !isDone && new Date(s.due_date) < new Date();
+
+    // Date pills
+    const datePills = (s.start_date || s.due_date) ? `
+      <div class="ps-date-row">
+        ${s.start_date ? `<span class="ps-date-pill ps-start-date">▶ ${s.start_date}</span>` : ''}
+        ${s.start_date && s.due_date ? `<span class="ps-meta-dot"></span>` : ''}
+        ${s.due_date ? `<span class="ps-date-pill ps-due-date${isOverdue ? ' overdue' : ''}">⏱ ${s.due_date}${isOverdue ? ' 🔴' : ''}</span>` : ''}
+        ${isMilestone ? `<span class="ps-meta-dot"></span><span class="ps-milestone-badge">🏁 Milestone</span>` : ''}
+      </div>` : `
+      <div class="ps-date-row">
+        ${isMilestone ? `<span class="ps-milestone-badge">🏁 Milestone</span>` : ''}
+      </div>`;
+
+    const hasMetaRow = s.start_date || s.due_date || isMilestone || dependsOn.length;
+
     return `
-      <div class="sub-item" draggable="${canEdit}" data-sub-id="${s.id}" data-task-id="${taskId}">
+    <div class="sub-item sub-item-rich${isDone ? '' : ''}" draggable="${canEdit}" data-sub-id="${s.id}" data-task-id="${taskId}">
+      <div class="sub-item-left">
         ${canEdit ? '<span class="drag-handle" title="Drag to reorder">⠿</span>' : ''}
         <input type="checkbox" class="sub-cb"
                ${isDone ? 'checked' : ''}
                ${canEdit ? '' : 'disabled'}
                onchange="toggleSub(${s.id}, ${taskId}, this)">
-        <label class="sub-label ${isDone ? 'done-lbl' : ''}">${esc(s.label)}</label>
-        ${canEdit ? `<button class="sub-delete" onclick="deleteSubTask(${s.id}, ${taskId}); event.stopPropagation()">×</button>` : ''}
-      </div>`;
+      </div>
+      <div class="sub-item-body">
+        <div class="sub-item-top">
+          <label class="sub-label ${isDone ? 'done-lbl' : ''}">${esc(s.label)}</label>
+          ${canEdit ? `<button class="sub-delete" onclick="deleteSubTask(${s.id}, ${taskId}); event.stopPropagation()">×</button>` : ''}
+        </div>
+        ${hasMetaRow ? datePills : ''}
+      </div>
+    </div>`;
   }).join('');
 
   if (canEdit) attachDragHandlers(el, taskId);
@@ -1117,6 +1165,17 @@ function updateTaskMeta(taskId) {
     <span>${subDone}/${subTotal} sub-tasks</span>
     ${task.comment_count > 0 ? `<span class="meta-dot"></span><span>${task.comment_count} comment${task.comment_count>1?'s':''}</span>` : ''}
     ${canEdit ? `<span class="meta-dot"></span><span style="cursor:pointer;color:var(--text3)" onclick="event.stopPropagation();openEditModal(${taskId})">Edit</span>` : ''}
+    <span class="meta-dot"></span>
+    <button class="task-copy-btn" onclick="event.stopPropagation();copyTaskToClipboard(${taskId})" title="Copy task to clipboard">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+    </button>
+    <span class="meta-dot"></span>
+    <button class="task-copy-btn" onclick="event.stopPropagation();openGanttChart(${taskId})" title="View Gantt chart">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="9" y2="18"/>
+        <rect x="14" y="10" width="7" height="4" rx="1"/>
+      </svg>
+    </button>
   `;
 }
 
@@ -1190,357 +1249,609 @@ async function changeStatus(id, sel) {
   showToast('Status updated');
 }
 
-// ── EDITABLE SUBTASK PREVIEW IN MODAL ────────────────────────────────────────
-// pendingSubtasks is now [{label, owner}] where owner may be null (single-owner mode)
 
-function updateSubtaskPreview() {
-  const subs = window.pendingSubtasks || [];
-  const list = document.getElementById('subtask-preview-list');
-  const multi = selectedOwners && selectedOwners.length > 1;
+// ── MODAL ─────────────────────────────────────────────────────────────────────
+// ── State ──────────────────────────────────────────────────────
+window.pendingSubtasks = window.pendingSubtasks || [];
+// tmExpandedIdx: which subtask detail panel is currently open (-1 = none)
+let tmExpandedIdx = -1;
 
-  if (!subs.length) {
-    list.innerHTML = '';
-    return;
-  }
-
-  list.innerHTML = subs.map((s, i) => {
-    const label = typeof s === 'object' ? s.label : s;
-    const ownerCode = typeof s === 'object' ? s.owner : null;
-
-    // Build owner toggle chips — only shown when multi-owner mode
-    let ownerChips = '';
-    if (multi) {
-      ownerChips = `<div class="ps-owner-toggle" data-idx="${i}">` +
-        selectedOwners.map(code => {
-          const o = allOwners.find(x => x.owner_code === code);
-          const name = o ? o.name : code;
-          const active = ownerCode === code;
-          return `<button type="button" class="ps-owner-chip${active ? ' on' : ''}"
-            onclick="pendingSubtaskSetOwner(${i}, '${esc(code)}')"
-            title="Assign to ${esc(name)}">${esc(name)}</button>`;
-        }).join('') +
-      `</div>`;
-    }
-
-    return `
-    <div class="preview-sub-item" draggable="true" data-ps-idx="${i}">
-      <span class="ps-handle" title="Drag to reorder">⠿</span>
-      <span class="ps-check">⬜</span>
-      <input class="ps-input" value="${esc(label)}" data-ps-idx="${i}"
-             onchange="pendingSubtaskEdit(${i}, this.value)"
-             onblur="pendingSubtaskEdit(${i}, this.value)">
-      ${ownerChips}
-      <button class="ps-del" onclick="pendingSubtaskDelete(${i})" title="Remove">×</button>
-    </div>
-  `}).join('');
-
-  attachPreviewDrag(list);
+document.getElementById('add-task-btn').onclick = () => tmOpenAdd();
+function openAddModal()          { tmOpenAdd(); }
+async function openEditModal(id) { await tmOpenEdit(id); }
+function closeModal()            { tmClose(); }
+ 
+// ── Helpers ──────────────────────────────────────────────────── 
+function tmFormatDate(d) {
+  if (!d) return '';
+  const dt = new Date(d);
+  if (isNaN(dt)) return d;
+  return dt.toLocaleDateString('en-MY', { day: 'numeric', month: 'short' });
 }
-
-function pendingSubtaskEdit(idx, val) {
-  if (!window.pendingSubtasks) return;
-  const s = window.pendingSubtasks[idx];
-  if (typeof s === 'object') s.label = val;
-  else window.pendingSubtasks[idx] = { label: val, owner: selectedOwners[0] || null };
+ 
+function tmIsOverdue(dueDate) {
+  if (!dueDate) return false;
+  return new Date(dueDate) < new Date();
 }
-
-function pendingSubtaskSetOwner(idx, code) {
-  if (!window.pendingSubtasks) return;
-  const s = window.pendingSubtasks[idx];
-  
-  // Ensure the subtask is an object with an owners array
-  if (typeof s !== 'object') {
-    window.pendingSubtasks[idx] = { label: s, owners: [code] };
+ 
+// ── Owner chips ────────────────────────────────────────────────
+function tmRenderOwnerChips() {
+  const wrap = document.getElementById('tm-owner-chips');
+  if (!wrap) return;
+  const owners = allOwners || [];
+  wrap.innerHTML = owners.map(o => {
+    const on = (selectedOwners || []).includes(o.owner_code);
+    return `<button type="button"
+      class="tm-chip${on ? ' on' : ''}"
+      data-code="${esc(o.owner_code)}"
+      onclick="tmToggleOwnerChip('${esc(o.owner_code)}')"
+    >${esc(o.name)}</button>`;
+  }).join('');
+  document.getElementById('tm-owner').value = (selectedOwners || []).join(',');
+}
+ 
+function tmToggleOwnerChip(code) {
+  const isEdit = !!document.getElementById('tm-id').value;
+  if (isEdit) {
+    selectedOwners = [code];
   } else {
-    // Initialize owners array if it doesn't exist (legacy support)
-    if (!s.owners) s.owners = s.owner ? [s.owner] : [];
-    
-    if (s.owners.includes(code)) {
-      // Toggle off: remove if more than one owner exists, or just allow empty
-      s.owners = s.owners.filter(c => c !== code);
+    if (selectedOwners.includes(code)) {
+      if (selectedOwners.length === 1) return;
+      selectedOwners = selectedOwners.filter(c => c !== code);
     } else {
-      // Toggle on: add to array
-      s.owners.push(code);
+      selectedOwners.push(code);
     }
   }
-  updateSubtaskPreview();
+  tmRenderOwnerChips();
+  tmRenderSubtasks(); // re-render owner chips inside subtasks if multi
 }
-
-function pendingSubtaskDelete(idx) {
-  if (window.pendingSubtasks) {
-    window.pendingSubtasks.splice(idx, 1);
-    updateSubtaskPreview();
-  }
-}
-
-function updateSubtaskPreview() {
-  const subs = window.pendingSubtasks || [];
-  const list = document.getElementById('subtask-preview-list');
-  const multi = selectedOwners && selectedOwners.length > 1;
-
+ 
+// ── Subtask render ─────────────────────────────────────────────
+function tmRenderSubtasks() {
+  const subs   = window.pendingSubtasks || [];
+  const scroll = document.getElementById('tm-sub-scroll');
+  const multi  = (selectedOwners || []).length > 1;
+  if (!scroll) return;
+ 
+  // Update count badge
+  const countEl = document.getElementById('tm-sub-count');
+  if (countEl) countEl.textContent = subs.length;
+ 
   if (!subs.length) {
-    list.innerHTML = '';
+    scroll.innerHTML = `<div style="padding:24px;text-align:center;font-size:13px;color:var(--text3);">No sub-tasks yet.<br><span style="font-size:11px;">Use the field below to add one.</span></div>`;
     return;
   }
-
-  list.innerHTML = subs.map((s, i) => {
-    const label = typeof s === 'object' ? s.label : s;
-    // Get the array of owners for this specific subtask
-    const currentSubOwners = typeof s === 'object' ? (s.owners || (s.owner ? [s.owner] : [])) : [];
-
-    let ownerChips = '';
-    if (multi) {
-      ownerChips = `<div class="ps-owner-toggle" data-idx="${i}">` +
-        selectedOwners.map(code => {
-          const o = allOwners.find(x => x.owner_code === code);
+ 
+  scroll.innerHTML = subs.map((s, i) => {
+    const label      = s.label || '';
+    const startDate  = s.start_date || '';
+    const dueDate    = s.due_date   || '';
+    const isMilestone = !!s.milestone;
+    const dependsOn  = Array.isArray(s.depends_on) ? s.depends_on : [];
+    const subOwners  = Array.isArray(s.owners) ? s.owners : (s.owner ? [s.owner] : selectedOwners);
+    const isExpanded = tmExpandedIdx === i;
+    const overdue    = tmIsOverdue(dueDate);
+ 
+    // ── Meta pills ──────────────────────────────────────────
+    const pillsHtml = (startDate || dueDate || isMilestone || dependsOn.length) ? `
+      <div class="tm-meta-row">
+        ${startDate ? `<span class="tm-pill tm-pill-start">▶ ${tmFormatDate(startDate)}</span>` : ''}
+        ${startDate && dueDate ? `<span class="tm-pill-dot"></span>` : ''}
+        ${dueDate ? `<span class="tm-pill ${overdue ? 'tm-pill-overdue' : 'tm-pill-due'}">⏱ ${tmFormatDate(dueDate)}${overdue ? ' 🔴' : ''}</span>` : ''}
+        ${isMilestone ? `<span class="tm-pill-dot"></span><span class="tm-pill tm-pill-ms">🏁 Milestone</span>` : ''}
+        ${dependsOn.map(dep => {
+          const depSub = subs.find(sb => sb.id == dep);
+          const depName = depSub ? depSub.label : String(dep);
+          return `<span class="tm-pill-dot"></span><span class="tm-pill tm-pill-dep">⤷ ${esc(depName)}</span>`;
+        }).join('')}
+      </div>` : '';
+ 
+    // ── Owner chips (multi mode only) ──────────────────────
+    const ownerChipsHtml = multi ? `
+      <div style="display:flex;gap:3px;flex-wrap:wrap;margin-top:5px;">
+        ${(selectedOwners || []).map(code => {
+          const o = (allOwners || []).find(x => x.owner_code === code);
           const name = o ? o.name : code;
-          // Check if this specific owner code is in this subtask's list
-          const active = currentSubOwners.includes(code);
-          return `<button type="button" class="ps-owner-chip${active ? ' on' : ''}"
-            onclick="pendingSubtaskSetOwner(${i}, '${esc(code)}')"
-            title="Assign to ${esc(name)}">${esc(name)}</button>`;
-        }).join('') +
-      `</div>`;
-    }
-
+          const active = subOwners.includes(code);
+          return `<button type="button"
+            class="ps-owner-chip${active ? ' on' : ''}"
+            onclick="tmToggleSubOwner(${i}, '${esc(code)}')"
+          >${esc(name)}</button>`;
+        }).join('')}
+      </div>` : '';
+ 
+    // ── Depends-on checklist (shown when expanded) ─────────
+    const siblingOpts = subs
+      .map((sb, si) => ({ id: sb.id, label: sb.label, idx: si }))
+      .filter(sb => sb.idx !== i);
+ 
+      const depChecklist = siblingOpts.length
+      ? siblingOpts.map(sb => {
+          const checked = dependsOn.map(Number).includes(Number(sb.id));
+          return `<label class="tm-dep-opt">
+                    <input type="checkbox" ${checked ? 'checked' : ''}
+                      onchange="tmToggleDep(${i}, ${sb.id}, this.checked)">
+                    <span class="tm-dep-name">${esc(sb.label)}</span>
+                  </label>`;
+        }).join('')
+      : `<div class="tm-dep-empty">No other sub-tasks to depend on yet.</div>`;
+ 
+    // ── Detail editor (inline, shown when expanded) ────────
+    const detailHtml = `
+      <div class="tm-detail-editor" id="tm-detail-${i}" style="${isExpanded ? 'display:block;' : 'display:none;'}">
+        <div class="tm-detail-2col">
+          <div>
+            <label>▶ Start date</label>
+            <input type="date" id="tm-start-${i}" value="${startDate}"
+              onchange="tmDetailChange(${i})">
+          </div>
+          <div>
+            <label>⏱ Due date</label>
+            <input type="date" id="tm-due-${i}" value="${dueDate}"
+              onchange="tmDetailChange(${i})">
+          </div>
+        </div>
+        <label class="tm-ms-row">
+          <input type="checkbox" id="tm-ms-${i}" ${isMilestone ? 'checked' : ''}
+            onchange="tmDetailChange(${i})">
+          🏁 Mark as milestone
+        </label>
+        <div class="tm-dep-wrap">
+          <div class="tm-dep-hd">⤷ Depends on</div>
+          <div class="tm-dep-list" id="tm-dep-list-${i}">${depChecklist}</div>
+        </div>
+        <div class="tm-detail-actions">
+          <button type="button" class="tm-detail-save" onclick="tmDetailClose()">Done</button>
+        </div>
+      </div>`;
+ 
     return `
-    <div class="preview-sub-item" draggable="true" data-ps-idx="${i}">
-      <span class="ps-handle">⠿</span>
-      <span class="ps-check">⬜</span>
-      <input class="ps-input" value="${esc(label)}" onchange="pendingSubtaskEdit(${i}, this.value)">
-      ${ownerChips}
-      <button class="ps-del" onclick="pendingSubtaskDelete(${i})">×</button>
-    </div>
-  `}).join('');
-
-  attachPreviewDrag(list);
+    <div class="tm-sub-item${isExpanded ? ' tm-expanded' : ''}"
+         draggable="true"
+         data-tm-idx="${i}"
+         id="tm-sub-${i}">
+      <span class="tm-sub-handle">⠿</span>
+      <div class="tm-sub-body">
+        <div class="tm-sub-top">
+          <input class="tm-sub-input"
+            value="${esc(label)}"
+            onchange="tmEditLabel(${i}, this.value)"
+            placeholder="Sub-task name…">
+          <button type="button" class="tm-sub-edit-btn"
+            onclick="tmDetailToggle(${i})">✎</button>
+          <button type="button" class="tm-sub-del"
+            onclick="tmDeleteSub(${i})">×</button>
+        </div>
+        ${pillsHtml}
+        ${ownerChipsHtml}
+        ${detailHtml}
+      </div>
+    </div>`;
+  }).join('');
+ 
+  tmAttachDrag(scroll);
 }
-
-
-function pendingSubtaskAdd() {
-  const inp = document.getElementById('ps-new-input');
+ 
+// ── Detail panel open/close/change ────────────────────────────
+function tmDetailToggle(idx) {
+  if (tmExpandedIdx === idx) {
+    tmDetailClose();
+  } else {
+    tmExpandedIdx = idx;
+    tmRenderSubtasks();
+    // scroll to keep expanded item visible
+    setTimeout(() => {
+      const el = document.getElementById('tm-sub-' + idx);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 50);
+  }
+}
+ 
+function tmDetailClose() {
+  tmExpandedIdx = -1;
+  tmRenderSubtasks();
+}
+ 
+// Live-save detail changes immediately (no separate Save button needed)
+function tmDetailChange(idx) {
+  const s = window.pendingSubtasks[idx];
+  if (!s) return;
+  s.start_date = document.getElementById('tm-start-' + idx)?.value || null;
+  s.due_date   = document.getElementById('tm-due-'   + idx)?.value || null;
+  s.milestone  = document.getElementById('tm-ms-'    + idx)?.checked || false;
+  // re-render pills only (don't close editor)
+  const pillWrap = document.querySelector(`#tm-sub-${idx} .tm-meta-row`);
+  // Re-render the whole item to refresh pills
+  tmRenderSubtasks();
+  // Re-open the detail panel
+  tmExpandedIdx = idx;
+  tmRenderSubtasks();
+}
+ 
+function tmToggleDep(subIdx, depId, checked) {
+  const s = window.pendingSubtasks[subIdx];
+  if (!s) return;
+  if (!Array.isArray(s.depends_on)) s.depends_on = [];
+  depId = Number(depId);
+  if (checked) {
+    if (!s.depends_on.includes(depId)) s.depends_on.push(depId);
+  } else {
+    s.depends_on = s.depends_on.filter(d => d !== depId);
+  }
+  // re-render to update pills, keep editor open
+  tmExpandedIdx = subIdx;
+  tmRenderSubtasks();
+}
+ 
+// ── Edit label ─────────────────────────────────────────────────
+function tmEditLabel(idx, val) {
+  const s = window.pendingSubtasks[idx];
+  if (s) s.label = val;
+  // Update slug labels in dep checklists of other subtasks (soft refresh)
+  const countEl = document.getElementById('tm-sub-count');
+  if (countEl) countEl.textContent = window.pendingSubtasks.length;
+}
+ 
+// ── Toggle sub owner ───────────────────────────────────────────
+function tmToggleSubOwner(idx, code) {
+  const s = window.pendingSubtasks[idx];
+  if (!s) return;
+  if (!Array.isArray(s.owners)) s.owners = [];
+  if (s.owners.includes(code)) {
+    s.owners = s.owners.filter(c => c !== code);
+  } else {
+    s.owners.push(code);
+  }
+  tmRenderSubtasks();
+  if (tmExpandedIdx === idx) {
+    tmExpandedIdx = idx; // keep open
+  }
+}
+ 
+// ── Delete sub ─────────────────────────────────────────────────
+function tmDeleteSub(idx) {
+  const deletedId = window.pendingSubtasks[idx]?.id;
+  window.pendingSubtasks.splice(idx, 1);
+  window.pendingSubtasks.forEach(s => {
+    if (Array.isArray(s.depends_on)) {
+      s.depends_on = s.depends_on.filter(d => d !== deletedId);
+    }
+  });
+  if (tmExpandedIdx >= window.pendingSubtasks.length) tmExpandedIdx = -1;
+  tmRenderSubtasks();
+}
+ 
+// ── Add sub ────────────────────────────────────────────────────
+function tmAddSub() {
+  const inp = document.getElementById('tm-add-input');
   const val = inp.value.trim();
   if (!val) return;
   window.pendingSubtasks = window.pendingSubtasks || [];
-  
-  // Default new subtask to ALL currently selected owners in the modal
-  window.pendingSubtasks.push({ 
-    label: val, 
-    owners: [...selectedOwners] 
+  window.pendingSubtasks.push({
+    id:         Date.now(),
+    label:      val,
+    owners:     [...(selectedOwners || [])],
+    start_date: null,
+    due_date:   null,
+    milestone:  false,
+    depends_on: []
   });
-  
   inp.value = '';
-  updateSubtaskPreview();
-  document.getElementById('ps-new-input').focus();
+  inp.focus();
+  tmRenderSubtasks();
 }
-
-function attachPreviewDrag(container) {
+ 
+document.getElementById('tm-add-btn').addEventListener('click', tmAddSub);
+document.getElementById('tm-add-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); tmAddSub(); }
+});
+ 
+// ── Drag to reorder subtasks ───────────────────────────────────
+function tmAttachDrag(container) {
   let dragIdx = null;
-
-  container.querySelectorAll('.preview-sub-item').forEach(item => {
+  container.querySelectorAll('.tm-sub-item').forEach(item => {
     item.addEventListener('dragstart', e => {
-      dragIdx = parseInt(item.dataset.psIdx);
-      item.classList.add('ps-dragging');
+      dragIdx = parseInt(item.dataset.tmIdx);
+      item.classList.add('tm-dragging');
       e.dataTransfer.effectAllowed = 'move';
     });
     item.addEventListener('dragend', () => {
-      item.classList.remove('ps-dragging');
-      container.querySelectorAll('.preview-sub-item').forEach(i => i.classList.remove('ps-drag-over'));
+      item.classList.remove('tm-dragging');
+      container.querySelectorAll('.tm-sub-item').forEach(i => i.classList.remove('tm-drag-over'));
     });
     item.addEventListener('dragover', e => {
       e.preventDefault();
-      const toIdx = parseInt(item.dataset.psIdx);
+      const toIdx = parseInt(item.dataset.tmIdx);
       if (toIdx === dragIdx) return;
-      container.querySelectorAll('.preview-sub-item').forEach(i => i.classList.remove('ps-drag-over'));
-      item.classList.add('ps-drag-over');
+      container.querySelectorAll('.tm-sub-item').forEach(i => i.classList.remove('tm-drag-over'));
+      item.classList.add('tm-drag-over');
     });
     item.addEventListener('drop', e => {
       e.preventDefault();
-      const toIdx = parseInt(item.dataset.psIdx);
+      const toIdx = parseInt(item.dataset.tmIdx);
       if (toIdx === dragIdx || dragIdx === null) return;
-      const arr = window.pendingSubtasks;
+      const arr   = window.pendingSubtasks;
       const moved = arr.splice(dragIdx, 1)[0];
       arr.splice(toIdx, 0, moved);
       dragIdx = null;
-      updateSubtaskPreview();
+      if (tmExpandedIdx !== -1) tmExpandedIdx = -1;
+      tmRenderSubtasks();
     });
   });
 }
-
-// Wire up add button and Enter key
-document.getElementById('ps-add-btn').onclick = pendingSubtaskAdd;
-document.getElementById('ps-new-input').addEventListener('keydown', e => {
-  if (e.key === 'Enter') { e.preventDefault(); pendingSubtaskAdd(); }
-});
-
-// ── MODAL ─────────────────────────────────────────────────────────────────────
-document.getElementById('add-task-btn').onclick = () => openAddModal();
-document.getElementById('modal-cancel').onclick = closeModal;
-document.getElementById('task-modal').addEventListener('click', e => { if (e.target === e.currentTarget) closeModal(); });
-
-function clearModalFields() {
-  document.getElementById('m-id').value       = '';
-  document.getElementById('m-name').value     = '';
-  document.getElementById('m-scope').value    = '';
-  document.getElementById('m-cat').value      = '';
-  document.getElementById('m-priority').value = 'med';
-  document.getElementById('m-status').value   = 'todo';
-  document.getElementById('m-due').value      = '';
-  document.getElementById('smart-input').value = '';
-  window.pendingSubtasks = [];
-  // Reset to first owner
-  selectedOwners = allOwners.length ? [allOwners[0].owner_code] : ['A'];
-  renderOwnerChips(selectedOwners);
-  updateSubtaskPreview();
-}
-
-function openAddModal() {
-  document.getElementById('modal-title').textContent = 'Add Task';
-  clearModalFields();
-  document.getElementById('modal-delete').classList.add('hidden');
-  document.getElementById('task-modal').classList.add('open');
-}
-
-async function openEditModal(id) {
-  const r = await fetch(API + 'tasks.php?id=' + id);
-  const t = await r.json();
-  document.getElementById('modal-title').textContent = 'Edit Task';
-  document.getElementById('m-id').value       = id;
-  document.getElementById('m-name').value     = t.name;
-  document.getElementById('m-scope').value    = t.scope;
-  document.getElementById('m-cat').value      = t.category;
-  selectedOwners = [t.owner];
-  renderOwnerChips([t.owner]);
-  document.getElementById('m-priority').value = t.priority;
-  document.getElementById('m-status').value   = t.status;
-  document.getElementById('m-due').value      = t.due_date || '';
-  document.getElementById('smart-input').value = '';
-  window.pendingSubtasks = [];
-  updateSubtaskPreview();
-  document.getElementById('modal-delete').classList.remove('hidden');
-  document.getElementById('task-modal').classList.add('open');
-}
-
-document.getElementById('modal-save').onclick = async () => {
-  const id       = document.getElementById('m-id').value;
-  const name     = document.getElementById('m-name').value.trim();
-  const scope    = document.getElementById('m-scope').value.trim();
-  const category = document.getElementById('m-cat').value.trim();
-  const priority = document.getElementById('m-priority').value;
-  const status   = document.getElementById('m-status').value;
-  const due_date = document.getElementById('m-due').value || null;
-  const subs     = window.pendingSubtasks || [];
-  
-
-  if (!name || !scope || !category) { showToast('Fill in all required fields'); return; }
-  if (!selectedOwners.length) { showToast('Please select at least one owner'); return; }
-
-  // ── EDIT mode: single owner only ──────────────────────────────────────────
-  if (id) {
-    const body = { owner: selectedOwners[0], name, scope, category, priority, status, due_date };
-    const r = await fetch(API + 'tasks.php?id=' + id, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
-    const d = await r.json();
-    if (d.success || d.id) {
-      closeModal();
-      showToast('Task updated ✓');
-      loadTasks();
-    }
-    return;
-  }
-
-  // ── ADD mode: create one task per owner, assign subtasks per user choice ────
-  const owners = selectedOwners;
-  const multi  = owners.length > 1;
-
-  // Group subtasks by their assigned owner
-  // Each entry in subs is {label, owner} (owner may be null in single-owner mode)
-// Group subtasks by their assigned owners (can be in multiple groups now)
-  const ownerSubsMap = {};
-  owners.forEach(code => { ownerSubsMap[code] = []; });
-
-  subs.forEach(s => {
-    const label = typeof s === 'object' ? s.label : s;
-    const subOwners = typeof s === 'object' ? (s.owners || [s.owner]) : [owners[0]];
-    
-    subOwners.forEach(code => {
-      if (ownerSubsMap[code] !== undefined) {
-        ownerSubsMap[code].push(label);
-      }
-    });
-  });
-
-  showToast(multi ? `Creating tasks for ${owners.length} owners…` : 'Saving task…');
-
-  for (let i = 0; i < owners.length; i++) {
-    const taskBody = { owner: owners[i], name, scope, category, priority, status, due_date };
-    const r = await fetch(API + 'tasks.php', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(taskBody) });
-    const d = await r.json();
-    const assignedSubs = ownerSubsMap[owners[i]] || [];
-    if (d.id && assignedSubs.length) {
-      for (const subLabel of assignedSubs) {
-        await fetch(API + 'subtasks.php', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ task_id: d.id, label: subLabel })
-        });
-      }
-    }
-  }
-
-  window.pendingSubtasks = [];
-  closeModal();
-  showToast(multi ? `${owners.length} tasks created ✓` : 'Task added ✓');
-  loadTasks();
-};
-
-document.getElementById('modal-delete').onclick = async () => {
-  const id = document.getElementById('m-id').value;
-  if (!id || !confirm('Delete this task? This cannot be undone.')) return;
-  await fetch(API + 'tasks.php?id=' + id, { method: 'DELETE' });
-  closeModal();
-  showToast('Task deleted');
-  loadTasks();
-};
-
-function closeModal() {
-  document.getElementById('task-modal').classList.remove('open');
-}
-
-// ── AI CONVERT ───────────────────────────────────────────────────────────────
-document.getElementById('btn-convert').onclick = async () => {
-  const rawText = document.getElementById('smart-input').value;
+ 
+// ── AI Convert ─────────────────────────────────────────────────
+document.getElementById('tm-ai-btn').addEventListener('click', async () => {
+  const rawText = document.getElementById('tm-ai-input').value.trim();
   if (!rawText) return;
-  const btn = document.getElementById('btn-convert');
-  btn.textContent = 'AI is thinking…';
+  const btn = document.getElementById('tm-ai-btn');
+  btn.textContent = 'Thinking…';
   btn.disabled = true;
   try {
-    const response = await fetch('api/ai_parse.php', {
+    const response = await fetch(API + 'ai_parse.php', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: rawText })
     });
     const data = await response.json();
     if (data.error) throw new Error(data.error);
-    document.getElementById('m-name').value     = data.name     || '';
-    document.getElementById('m-owner').value    = data.owner    || (allOwners[0]?.owner_code || 'A');
-    document.getElementById('m-priority').value = data.priority || 'med';
-    document.getElementById('m-cat').value      = data.category || '';
-    document.getElementById('m-scope').value    = data.scope    || '';
-    document.getElementById('m-due').value      = data.due_date || '';
-    // Wrap AI subtasks as {label, owner} objects defaulting to first selected owner
-    const defaultOwner = selectedOwners && selectedOwners.length ? selectedOwners[0] : null;
-    window.pendingSubtasks = (data.subtasks || []).map(label => ({ label, owner: defaultOwner }));
-    updateSubtaskPreview();
+ 
+    document.getElementById('tm-name').value     = data.name        || '';
+    document.getElementById('tm-priority').value = data.priority    || 'med';
+    document.getElementById('tm-cat').value      = data.category    || '';
+    document.getElementById('tm-req').value      = data.requested_by|| '';
+    document.getElementById('tm-scope').value    = data.scope       || '';
+    document.getElementById('tm-due').value      = data.due_date    || '';
+ 
+    if (data.owner && (allOwners || []).some(o => o.owner_code === data.owner)) {
+      selectedOwners = [data.owner];
+      tmRenderOwnerChips();
+    }
+ 
+    const defaultOwner = selectedOwners?.[0] || null;
+    window.pendingSubtasks = (data.subtasks || []).map(s => {
+      if (typeof s === 'string') {
+        return { id: Date.now() + Math.random(), label: s, owners: [defaultOwner], start_date: null, due_date: null, milestone: false, depends_on: [] };
+      }
+      return {
+        id:         Number(s.id) || (Date.now() + Math.random()),
+        label:      s.label      || '',
+        owners:     [defaultOwner],
+        start_date: s.start_date || null,
+        due_date:   s.due_date   || null,
+        milestone:  !!s.milestone,
+        depends_on: Array.isArray(s.depends_on) ? s.depends_on.map(Number) : []
+      };
+    });
+ 
+    tmExpandedIdx = -1;
+    tmRenderSubtasks();
     showToast('AI Parsing Complete! ✨');
   } catch (e) {
     showToast('AI Error: ' + e.message);
   } finally {
-    btn.textContent = 'Convert with AI ↓';
-    btn.disabled    = false;
+    btn.textContent = 'Convert ↓';
+    btn.disabled = false;
   }
-};
+});
+ 
+// ── Open modal helpers (called from index.html) ────────────────
+function tmOpenAdd() {
+  document.getElementById('tm-title').textContent = 'Add Task';
+  document.getElementById('tm-id').value       = '';
+  document.getElementById('tm-name').value     = '';
+  document.getElementById('tm-scope').value    = '';
+  document.getElementById('tm-cat').value      = '';
+  document.getElementById('tm-req').value      = '';
+  document.getElementById('tm-priority').value = 'med';
+  document.getElementById('tm-status').value   = 'todo';
+  document.getElementById('tm-due').value      = '';
+  document.getElementById('tm-ai-input').value = '';
+  document.getElementById('tm-delete-btn').classList.add('hidden');
+  selectedOwners = allOwners.length ? [allOwners[0].owner_code] : [];
+  window.pendingSubtasks = [];
+  tmExpandedIdx = -1;
+  tmRenderOwnerChips();
+  tmRenderSubtasks();
+  document.getElementById('task-modal').classList.add('open');
+}
+ 
+async function tmOpenEdit(id) {
+  const r = await fetch(API + 'tasks.php?id=' + id);
+  const t = await r.json();
+  document.getElementById('tm-title').textContent = 'Edit Task';
+  document.getElementById('tm-id').value       = id;
+  document.getElementById('tm-name').value     = t.name         || '';
+  document.getElementById('tm-scope').value    = t.scope        || '';
+  document.getElementById('tm-cat').value      = t.category     || '';
+  document.getElementById('tm-req').value      = t.requested_by || '';
+  document.getElementById('tm-priority').value = t.priority     || 'med';
+  document.getElementById('tm-status').value   = t.status       || 'todo';
+  document.getElementById('tm-due').value      = t.due_date     || '';
+  document.getElementById('tm-ai-input').value = '';
+  document.getElementById('tm-delete-btn').classList.remove('hidden');
+  selectedOwners = [t.owner];
+  // Populate pendingSubtasks from existing subtasks
+  window.pendingSubtasks = (t.subtasks || []).map(s => {
+    let dependsOn = [];
+    if (s.depends_on) {
+      try { dependsOn = typeof s.depends_on === 'string' ? JSON.parse(s.depends_on) : [s.depends_on]; }
+      catch (e) { dependsOn = []; }
+    }
+    return {
+      id:         Number(s.id),
+      label:      s.label      || '',
+      owners:     [t.owner],
+      start_date: s.start_date || null,
+      due_date:   s.due_date   || null,
+      milestone:  Number(s.milestone) === 1,
+      depends_on: dependsOn.map(Number).filter(Boolean)
+    };
+  });
+  tmExpandedIdx = -1;
+  tmRenderOwnerChips();
+  tmRenderSubtasks();
+  document.getElementById('task-modal').classList.add('open');
+}
+ 
+function tmClose() {
+  document.getElementById('task-modal').classList.remove('open');
+  tmExpandedIdx = -1;
+}
+ 
+// ── Save ───────────────────────────────────────────────────────
+document.getElementById('tm-save-btn').addEventListener('click', async () => {
+  const id           = document.getElementById('tm-id').value;
+  const name         = document.getElementById('tm-name').value.trim();
+  const scope        = document.getElementById('tm-scope').value.trim();
+  const category     = document.getElementById('tm-cat').value.trim();
+  const requested_by = document.getElementById('tm-req').value.trim() || null;
+  const priority     = document.getElementById('tm-priority').value;
+  const status       = document.getElementById('tm-status').value;
+  const due_date     = document.getElementById('tm-due').value || null;
+  const subs         = window.pendingSubtasks || [];
 
+  if (!name || !scope || !category) { showToast('Fill in all required fields'); return; }
+  if (!selectedOwners.length)        { showToast('Please select at least one owner'); return; }
 
+  // ── EDIT ──────────────────────────────────────────────────────
+  if (id) {
+    const body = { owner: selectedOwners[0], name, scope, category, priority, status, due_date, requested_by };
+    const r = await fetch(API + 'tasks.php?id=' + id, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    });
+    const d = await r.json();
+    if (!d.success && !d.id) { showToast('Failed to update task'); return; }
+
+    // Fetch current subtasks from DB
+    const existingR = await fetch(API + 'tasks.php?id=' + id);
+    const existingT = await existingR.json();
+    const existingIds = (existingT.subtasks || []).map(s => Number(s.id));
+
+    // Delete subtasks removed in modal
+    const toDelete = existingIds.filter(eid => !subs.some(s => Number(s.id) === eid));
+    await Promise.all(toDelete.map(eid =>
+      fetch(API + 'subtasks.php?id=' + eid, { method: 'DELETE' })
+    ));
+
+    // id map: epoch id → db id (for existing subs, they're the same)
+    const idToDbId = {};
+    subs.forEach(s => {
+      if (existingIds.includes(Number(s.id))) idToDbId[Number(s.id)] = Number(s.id);
+    });
+
+    // Add new subtasks (id not in existingIds = new, has epoch id)
+    const newSubs = subs.filter(s => !existingIds.includes(Number(s.id)));
+    for (const sub of newSubs) {
+      const resolvedDeps = (sub.depends_on || []).map(dep => idToDbId[dep] || null).filter(Boolean);
+      const res = await fetch(API + 'subtasks.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          task_id:    id,
+          label:      sub.label || '',
+          start_date: sub.start_date || null,
+          due_date:   sub.due_date   || null,
+          milestone:  !!sub.milestone,
+          depends_on: resolvedDeps.length ? resolvedDeps : null
+        })
+      });
+      const saved = await res.json();
+      if (saved.id) idToDbId[Number(sub.id)] = saved.id;
+    }
+
+    // Update existing subtasks
+    const existingSubs = subs.filter(s => existingIds.includes(Number(s.id)));
+    await Promise.all(existingSubs.map(sub => {
+      const resolvedDeps = (sub.depends_on || []).map(dep => idToDbId[dep] || dep).filter(Boolean);
+      return fetch(API + 'subtasks.php?id=' + sub.id, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          label:      sub.label || '',
+          start_date: sub.start_date || null,
+          due_date:   sub.due_date   || null,
+          milestone:  sub.milestone ? 1 : 0,
+          depends_on: resolvedDeps.length ? resolvedDeps : null
+        })
+      });
+    }));
+
+    tmClose();
+    showToast('Task updated ✓');
+    loadTasks();
+    return;
+  }
+
+  // ── ADD (one task per owner) ───────────────────────────────────
+  const owners = selectedOwners;
+  const multi  = owners.length > 1;
+
+  const ownerSubsMap = {};
+  owners.forEach(code => { ownerSubsMap[code] = []; });
+  subs.forEach(s => {
+    const subOwners = Array.isArray(s.owners) ? s.owners : owners;
+    subOwners.forEach(code => {
+      if (ownerSubsMap[code] !== undefined) ownerSubsMap[code].push(s);
+    });
+  });
+
+  showToast(multi ? `Creating tasks for ${owners.length} owners…` : 'Saving task…');
+
+  for (const ownerCode of owners) {
+    const taskBody = { owner: ownerCode, name, scope, category, priority, status, due_date, requested_by };
+    const r = await fetch(API + 'tasks.php', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(taskBody)
+    });
+    const d = await r.json();
+    if (!d.id) continue;
+
+    const assignedSubs = ownerSubsMap[ownerCode] || [];
+    const idToDbId = {};
+
+    for (const sub of assignedSubs) {
+      const epochId      = sub.id || null;
+      const resolvedDeps = (sub.depends_on || []).map(dep => idToDbId[dep] || null).filter(Boolean);
+
+      const res = await fetch(API + 'subtasks.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          task_id:    d.id,
+          label:      sub.label || '',
+          start_date: sub.start_date || null,
+          due_date:   sub.due_date   || null,
+          milestone:  !!sub.milestone,
+          depends_on: resolvedDeps.length ? resolvedDeps : null
+        })
+      });
+      const saved = await res.json();
+      if (saved.id && epochId !== null) idToDbId[epochId] = saved.id;
+    }
+  }
+
+  window.pendingSubtasks = [];
+  tmClose();
+  showToast(multi ? `${owners.length} tasks created ✓` : 'Task added ✓');
+  loadTasks();
+});
+ 
+// ── Delete ─────────────────────────────────────────────────────
+document.getElementById('tm-delete-btn').addEventListener('click', async () => {
+  const id = document.getElementById('tm-id').value;
+  if (!id || !confirm('Delete this task? This cannot be undone.')) return;
+  await fetch(API + 'tasks.php?id=' + id, { method: 'DELETE' });
+  tmClose();
+  showToast('Task deleted');
+  loadTasks();
+});
+ 
+// ── Close triggers ─────────────────────────────────────────────
+document.getElementById('tm-close-btn').addEventListener('click', tmClose);
+document.getElementById('tm-cancel-btn').addEventListener('click', tmClose);
+document.getElementById('task-modal').addEventListener('click', e => {
+  if (e.target === document.getElementById('task-modal')) tmClose();
+});
 
 // ── VIEW SWITCHING ───────────────────────────────────────────────────────────
 let activeView = 'tasks';
@@ -1966,6 +2277,7 @@ window.addEventListener('appinstalled', () => {
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script src="js/gantt.js"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
@@ -1992,4 +2304,4 @@ if ('serviceWorker' in navigator) {
     font-size:10px;font-weight:700;padding:2px 6px;min-width:18px;text-align:center;"></span>
 </div>
 </body>
-</html>
+</html>1

@@ -92,21 +92,18 @@ if ($method === 'POST') {
         if (empty($input[$f])) json_out(['error' => "Field '$f' is required"], 400);
     }
 
-    // Next task_number
-    $max = $pdo->query('SELECT MAX(id) FROM tasks')->fetchColumn();
-
     $stmt = $pdo->prepare(
-        'INSERT INTO tasks (owner,name,scope,category,priority,status,due_date,trashed)
-         VALUES (?,?,?,?,?,?,?,0)'
+        'INSERT INTO tasks (owner,name,scope,category,priority,status,requested_by,due_date,trashed)
+         VALUES (?,?,?,?,?,?,?,?,0)'
     );
     $stmt->execute([
-        ($max + 1),
         strtoupper($input['owner']),
         $input['name'],
         $input['scope'],
         $input['category'],
         $input['priority'],
         $input['status'] ?? 'todo',
+        $input['requested_by'],
         $input['due_date'] ?? null,
     ]);
     $newId = $pdo->lastInsertId();
@@ -144,7 +141,7 @@ if ($method === 'PUT') {
         // Members can only change status
         $allowedFields = ['status'];
     } else {
-        $allowedFields = ['name','scope','category','priority','status','due_date','owner','trashed','trashed_at'];
+        $allowedFields = ['name','scope','category','priority','status','requested_by','due_date','owner','trashed','trashed_at'];
     }
 
     $updates = [];
