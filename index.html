@@ -505,41 +505,37 @@ function changeMonthFilter() {
   refreshAllWithMonthFilter();
 }
 
-function refreshAllWithMonthFilter() {
-  const summaryTasks = getTasksForCurrentFilter();
-  updateKPIs(computeKPI(summaryTasks));
-  render();                    // this will update task lists + owner charts
+function getTasksForCurrentFilter() {
+  const now = new Date();
+  const viewYear  = selectedYear ?? now.getFullYear();
+  const viewMonth = selectedMonth ?? now.getMonth();
+  return allTasks.filter(t => taskVisibleInMonth(t, viewYear, viewMonth));
 }
 
-function getTasksForCurrentFilter() {
-  // Returns tasks that match the current month filter (used for KPI)
-  return allTasks.filter(t => {
-    let taskYear = null;
-    let taskMonth = null;
+function taskVisibleInMonth(t, viewYear, viewMonth) {
+  const viewStart = new Date(viewYear, viewMonth, 1);
 
-    if (t.due_date) {
-      const d = new Date(t.due_date);
-      if (!isNaN(d)) {
-        taskYear = d.getFullYear();
-        taskMonth = d.getMonth();
-      }
-    } else if (t.created_at) {
-      const d = new Date(t.created_at);
-      if (!isNaN(d)) {
-        taskYear = d.getFullYear();
-        taskMonth = d.getMonth();
-      }
-    }
+  let createdDate = null;
+  if (t.created_at) {
+    const d = new Date(t.created_at);
+    if (!isNaN(d)) createdDate = new Date(d.getFullYear(), d.getMonth(), 1);
+  }
 
-    if (taskYear === null || taskMonth === null) return false;
+  let dueDate = null;
+  if (t.due_date) {
+    const d = new Date(t.due_date);
+    if (!isNaN(d)) dueDate = new Date(d.getFullYear(), d.getMonth(), 1);
+  }
 
-    const now = new Date();
-    const viewYear  = selectedYear ?? now.getFullYear();
-    const viewMonth = selectedMonth ?? now.getMonth();
-    const taskIsPast = (taskYear < viewYear) || (taskYear === viewYear && taskMonth < viewMonth);
-    const isRollover = taskIsPast && (t.status === 'todo' || t.status === 'inprog');
-    return (taskYear === viewYear && taskMonth === viewMonth) || isRollover;
-  });
+  if (!createdDate) return false;
+
+  const taskEnd     = dueDate ?? createdDate;
+  const viewEnd     = new Date(viewYear, viewMonth + 1, 0);
+  const spans       = createdDate <= viewStart && taskEnd >= viewStart;
+  const createdHere = createdDate >= viewStart && createdDate <= viewEnd;
+  const isRollover  = taskEnd < viewStart && (t.status === 'todo' || t.status === 'inprog');
+
+  return spans || createdHere || isRollover;
 }
 
 // ── FILTERS ─────────────────────────────────────────────────────────────────
@@ -685,27 +681,11 @@ function dueBadge(dueDate, status) {
 function renderOwnerChart(ownerCode) {
   // ── Use month-filtered tasks instead of all tasks ──
   const tasks = allTasks.filter(t => {
-    if (t.owner !== ownerCode) return false;
-
-    let taskYear = null, taskMonth = null;
-
-    if (t.due_date) {
-      const d = new Date(t.due_date);
-      if (!isNaN(d)) { taskYear = d.getFullYear(); taskMonth = d.getMonth(); }
-    } else if (t.created_at) {
-      const d = new Date(t.created_at);
-      if (!isNaN(d)) { taskYear = d.getFullYear(); taskMonth = d.getMonth(); }
-    }
-
-    if (taskYear === null || taskMonth === null) return false;
-
-    const now = new Date();
-    const viewYear  = selectedYear ?? now.getFullYear();
-    const viewMonth = selectedMonth ?? now.getMonth();
-    const taskIsPast = (taskYear < viewYear) || (taskYear === viewYear && taskMonth < viewMonth);
-    const isRollover = taskIsPast && (t.status === 'todo' || t.status === 'inprog');
-    return (taskYear === viewYear && taskMonth === viewMonth) || isRollover;
+  if (t.owner !== ownerCode) return false;
+  const now = new Date();
+  return taskVisibleInMonth(t, selectedYear ?? now.getFullYear(), selectedMonth ?? now.getMonth());
   });
+
 
   const total  = tasks.length;
   const done   = tasks.filter(t => t.status === 'done').length;
@@ -766,50 +746,51 @@ function filteredTasks(owner) {
   return allTasks.filter(t => {
     if (t.owner !== owner) return false;
 
-    // Determine if task belongs to the selected month
-    let taskYear = null;
-    let taskMonth = null;
-
-    // Priority: due_date > created_at
-    if (t.due_date) {
-      const d = new Date(t.due_date);
-      if (!isNaN(d)) {
-        taskYear = d.getFullYear();
-        taskMonth = d.getMonth();
-      }
-    } else if (t.created_at) {
-      const d = new Date(t.created_at);
-      if (!isNaN(d)) {
-        taskYear = d.getFullYear();
-        taskMonth = d.getMonth();
-      }
-    }
-
-    // If we couldn't determine a date, hide the task
-    if (taskYear === null || taskMonth === null) {
-      return false;
-    }
-
     const now = new Date();
     const viewYear  = selectedYear  ?? now.getFullYear();
     const viewMonth = selectedMonth ?? now.getMonth();
 
-    // Incomplete tasks from past months roll over into the current (or viewed) month
-    const taskIsPast = (taskYear < viewYear) || (taskYear === viewYear && taskMonth < viewMonth);
-    const isRollover = taskIsPast && (t.status === 'todo' || t.status === 'inprog');
+    // Build a Date for the first day of the viewed month
+    const viewStart = new Date(viewYear, viewMonth, 1);
+    const viewEnd   = new Date(viewYear, viewMonth + 1, 0); // last day of viewed month
 
-    const isMatch = (taskYear === viewYear && taskMonth === viewMonth) || isRollover;
+    // Get the task's "anchor" date (created_at as the start reference)
+    let createdDate = null;
+    if (t.created_at) {
+      const d = new Date(t.created_at);
+      if (!isNaN(d)) createdDate = new Date(d.getFullYear(), d.getMonth(), 1);
+    }
 
+    // Get due date (end reference)
+    let dueDate = null;
+    if (t.due_date) {
+      const d = new Date(t.due_date);
+      if (!isNaN(d)) dueDate = new Date(d.getFullYear(), d.getMonth(), 1);
+    }
+
+    // A task is visible in the viewed month if:
+    // 1. It spans the viewed month: created <= viewMonth AND due >= viewMonth
+    // 2. It was created this month (no due date)
+    // 3. It's a past incomplete task rolling over (due < viewMonth, not done)
+    const taskStart = createdDate;
+    const taskEnd   = dueDate ?? createdDate; // if no due date, treat as single-month task
+
+    if (!taskStart) return false; // no date info at all, hide it
+
+    const spans      = taskStart <= viewStart && taskEnd >= viewStart;
+    const createdHere = taskStart >= viewStart && taskStart <= viewEnd;
+    const isRollover  = taskEnd < viewStart && (t.status === 'todo' || t.status === 'inprog');
+
+    const isMatch = spans || createdHere || isRollover;
     if (!isMatch) return false;
 
-    // Apply active filter (priority / status / owner)
+    // Apply active filter (priority / status)
     if (activeFilter !== 'all') {
       if (['high','med','low'].includes(activeFilter) && t.priority !== activeFilter) return false;
       if (['todo','inprog','done'].includes(activeFilter) && t.status !== activeFilter) return false;
-      if (allOwners.some(o => o.owner_code === activeFilter) && t.owner !== activeFilter) return false;
     }
 
-    // ── Search filter ──────────────────────────────────────────────────────
+    // Search filter
     if (searchQuery) {
       const haystack = [t.name, t.scope, t.category, t.owner].join(' ').toLowerCase();
       if (!haystack.includes(searchQuery)) return false;
