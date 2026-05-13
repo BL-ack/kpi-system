@@ -8,171 +8,257 @@ $method = $_SERVER['REQUEST_METHOD'];
 $input  = json_decode(file_get_contents('php://input'), true) ?? [];
 $id     = isset($_GET['id']) ? (int)$_GET['id'] : null;
 
-// ── GET — fetch tasks (with subtasks + comment count) ──────────────────────
+// ── GET ───────────────────────────────────────────────────────────────────────
+
 if ($method === 'GET') {
 
     if ($id) {
-        // Single task with full subtasks + comments
-        $stmt = $pdo->prepare('SELECT * FROM tasks WHERE id = ?');
-        $stmt->execute([$id]);
-        $task = $stmt->fetch();
+        // Single task with subtasks + comments
+        $snap = $firestore->collection('tasks')->document((string)$id)->snapshot();
+        $task = fs_to_array($snap);
         if (!$task) json_out(['error' => 'Not found'], 404);
 
-        $stmt = $pdo->prepare('SELECT * FROM subtasks WHERE task_id = ? ORDER BY sort_order');
-        $stmt->execute([$id]);
-        $task['subtasks'] = $stmt->fetchAll();
+        // Subtasks (subcollection)
+        $subDocs = $firestore->collection('tasks')->document((string)$id)
+            ->collection('subtasks')->orderBy('sort_order')->documents();
+        $viewerCode = strtoupper($_SESSION['owner_code'] ?? '');
+        $task['subtasks'] = [];
+        foreach ($subDocs as $doc) {
+            if ($doc->exists()) {
+                $s = fs_to_array($doc);
+                $s['id'] = $doc->id();
+                // Expose viewer's own completion as is_done for the frontend
+                if (!empty($s['completion']) && $viewerCode) {
+                    $s['is_done'] = (bool)($s['completion'][$viewerCode] ?? false);
+                }
+                // Filter out private subtasks that don't belong to this viewer (non-admin)
+                if (!empty($s['private_owner']) && $_SESSION['role'] !== 'admin'
+                    && $s['private_owner'] !== $viewerCode) {
+                    continue;
+                }
+                $task['subtasks'][] = $s;
+            }
+        }
 
-        $stmt = $pdo->prepare(
-            'SELECT c.*, u.name AS author FROM comments c
-             JOIN users u ON u.id = c.user_id
-             WHERE c.task_id = ? ORDER BY c.created_at ASC'
-        );
-        $stmt->execute([$id]);
-        $task['comments'] = $stmt->fetchAll();
+        // Comments from root collection (ordered by created_at)
+        $commentDocs = $firestore->collection('comments')
+            ->where('task_id', '=', (string)$id)
+            ->orderBy('created_at')
+            ->documents();
+        $task['comments'] = [];
+        foreach ($commentDocs as $doc) {
+            if (!$doc->exists()) continue;
+            $c = fs_to_array($doc);
+            $c['id'] = $doc->id();
+            // Fetch author name from users collection
+            $userSnap = $firestore->collection('users')->document((string)$c['user_id'])->snapshot();
+            $c['author'] = $userSnap->exists() ? $userSnap->data()['name'] : 'Unknown';
+            $task['comments'][] = $c;
+        }
 
         json_out($task);
     }
 
-    // Task list with subtask completion counts
-    $where  = ['t.trashed = 0'];   // ← exclude trashed tasks from all normal views
-    $params = [];
+    // Task list — fetch all non-trashed, filter in PHP to avoid composite index complexity
+    $docs = $firestore->collection('tasks')->where('trashed', '=', false)->documents();
 
-    if (!empty($_GET['owner'])) {
-        $where[] = 't.owner = ?';
-        $params[] = $_GET['owner'];
-    }
-    if (!empty($_GET['status'])) {
-        $where[] = 't.status = ?';
-        $params[] = $_GET['status'];
-    }
-    if (!empty($_GET['priority'])) {
-        $where[] = 't.priority = ?';
-        $params[] = $_GET['priority'];
+    $tasks = [];
+    foreach ($docs as $doc) {
+        if (!$doc->exists()) continue;
+        $t = fs_to_array($doc);
+
+        $taskAssignees = $t['assignees'] ?? [$t['owner']];
+        if (!empty($_GET['owner'])    && !in_array($_GET['owner'], $taskAssignees)) continue;
+        if (!empty($_GET['status'])   && $t['status']   !== $_GET['status'])   continue;
+        if (!empty($_GET['priority']) && $t['priority'] !== $_GET['priority']) continue;
+
+        if (!empty($_GET['department'])) {
+            // Filter by the owner's department: fetch users with that department first
+            static $deptOwners = null;
+            if ($deptOwners === null) {
+                $deptOwners = [];
+                $uDocs = $firestore->collection('users')->documents();
+                foreach ($uDocs as $u) {
+                    if ($u->exists()
+                        && !empty($u->data()['owner_code'])
+                        && ($u->data()['department'] ?? null) === $_GET['department']
+                    ) {
+                        $deptOwners[] = $u->data()['owner_code'];
+                    }
+                }
+            }
+            if (!array_intersect($deptOwners, $taskAssignees)) continue;
+        }
+
+        $tasks[] = $t;
     }
 
-    $joinUsers = '';
-    if (!empty($_GET['department'])) {
-        $joinUsers = ' JOIN users u ON u.owner_code = t.owner';
-        $where[]   = 'u.department = ?';
-        $params[]  = $_GET['department'];
-    }
+    // Sort: owner ASC, then mysql_id ASC
+    usort($tasks, fn($a, $b) => strcmp($a['owner'] ?? '', $b['owner'] ?? '')
+        ?: ($a['id'] <=> $b['id']));
 
-    $sql = 'SELECT t.*,
-                   (SELECT COUNT(*) FROM subtasks s WHERE s.task_id = t.id) AS sub_total,
-                   (SELECT COUNT(*) FROM subtasks s WHERE s.task_id = t.id AND s.is_done = 1) AS sub_done,
-                   (SELECT COUNT(*) FROM comments c WHERE c.task_id = t.id) AS comment_count
-            FROM tasks t'
-            . $joinUsers
-            . ' WHERE ' . implode(' AND ', $where)
-            . ' ORDER BY t.owner ASC, t.id ASC';
-
-    $stmt = $pdo->prepare($sql);
-    $stmt->execute($params);
-    $tasks = $stmt->fetchAll();
-
-    // KPI summary
-    $kpi = ['total'=>0,'todo'=>0,'inprog'=>0,'done'=>0];
-    foreach ($tasks as $t) {
-        $kpi['total']++;
-        $kpi[$t['status']]++;
-    }
+    $kpi = ['total' => 0, 'todo' => 0, 'inprog' => 0, 'done' => 0];
+    foreach ($tasks as $t) { $kpi['total']++; $kpi[$t['status']]++; }
 
     json_out(['tasks' => $tasks, 'kpi' => $kpi]);
 }
 
-// ── POST — create new task ─────────────────────────────────────────────────
+// ── POST — create task ────────────────────────────────────────────────────────
+
 if ($method === 'POST') {
-    // Members can only create tasks for themselves
-    if ($_SESSION['role'] !== 'admin') {
-        $input['owner'] = $_SESSION['owner_code']; // force their own owner code
+    // Build assignees list: accept array or fall back to single owner field
+    $assignees = [];
+    if (!empty($input['assignees']) && is_array($input['assignees'])) {
+        $assignees = array_values(array_map('strtoupper', $input['assignees']));
+    } elseif (!empty($input['owner'])) {
+        $assignees = [strtoupper($input['owner'])];
     }
 
-    $required = ['owner','name','scope','category','priority'];
-    foreach ($required as $f) {
+    // Non-admin must include themselves
+    if ($_SESSION['role'] !== 'admin') {
+        $me = strtoupper($_SESSION['owner_code'] ?? '');
+        if ($me && !in_array($me, $assignees)) $assignees[] = $me;
+        if (empty($assignees)) $assignees = [$me];
+    }
+
+    foreach (['name', 'scope', 'category', 'priority'] as $f) {
         if (empty($input[$f])) json_out(['error' => "Field '$f' is required"], 400);
     }
+    if (empty($assignees)) json_out(['error' => 'At least one assignee is required'], 400);
 
-    $stmt = $pdo->prepare(
-        'INSERT INTO tasks (owner,name,scope,category,priority,status,requested_by,due_date,trashed)
-         VALUES (?,?,?,?,?,?,?,?,0)'
-    );
-    $stmt->execute([
-        strtoupper($input['owner']),
-        $input['name'],
-        $input['scope'],
-        $input['category'],
-        $input['priority'],
-        $input['status'] ?? 'todo',
-        $input['requested_by'],
-        $input['due_date'] ?? null,
+    $primaryOwner  = $assignees[0];
+    $userProgress  = array_fill_keys($assignees, ['done' => 0, 'total' => 0]);
+
+    $newId = fs_next_id('tasks');
+    $now   = fs_server_time();
+
+    $taskRef = $firestore->collection('tasks')->document((string)$newId);
+    $taskRef->set([
+        'mysql_id'      => $newId,
+        'task_number'   => $newId,
+        'owner'         => $primaryOwner,
+        'assignees'     => $assignees,
+        'name'          => $input['name'],
+        'scope'         => $input['scope'],
+        'category'      => $input['category'],
+        'priority'      => $input['priority'],
+        'status'        => $input['status'] ?? 'todo',
+        'requested_by'  => $input['requested_by'] ?? null,
+        'due_date'      => fs_date($input['due_date'] ?? null),
+        'trashed'       => false,
+        'trashed_at'    => null,
+        'sub_total'     => 0,
+        'sub_done'      => 0,
+        'user_progress' => $userProgress,
+        'comment_count' => 0,
+        'created_at'    => $now,
+        'updated_at'    => $now,
     ]);
-    $newId = $pdo->lastInsertId();
 
-    // Insert subtasks if provided
+    // Subtasks
     if (!empty($input['subtasks']) && is_array($input['subtasks'])) {
-        $sub = $pdo->prepare('INSERT INTO subtasks (task_id,label,sort_order) VALUES (?,?,?)');
+        $subCol = $taskRef->collection('subtasks');
         foreach ($input['subtasks'] as $i => $label) {
-            if (trim($label)) $sub->execute([$newId, trim($label), $i + 1]);
+            if (trim($label)) {
+                $subCol->newDocument()->set([
+                    'task_id'    => (string)$newId,
+                    'label'      => trim($label),
+                    'is_done'    => false,
+                    'sort_order' => $i + 1,
+                    'start_date' => null,
+                    'due_date'   => null,
+                    'milestone'  => false,
+                    'depends_on' => [],
+                    'updated_at' => $now,
+                ]);
+            }
         }
+        $taskRef->update([['path' => 'sub_total', 'value' => count(array_filter($input['subtasks'], 'trim'))]]);
     }
 
-    // Log
-    $log = $pdo->prepare('INSERT INTO activity_log (task_id,user_id,action,detail) VALUES (?,?,?,?)');
-    $log->execute([$newId, $_SESSION['user_id'], 'task_created', $input['name']]);
+    // Activity log
+    $firestore->collection('activity_log')->newDocument()->set([
+        'task_id'    => (string)$newId,
+        'user_id'    => (string)$_SESSION['user_id'],
+        'action'     => 'task_created',
+        'detail'     => $input['name'],
+        'created_at' => $now,
+    ]);
 
     json_out(['success' => true, 'id' => $newId], 201);
 }
 
-// ── PUT — update task ──────────────────────────────────────────────────────
+// ── PUT — update task ─────────────────────────────────────────────────────────
+
 if ($method === 'PUT') {
     if (!$id) json_out(['error' => 'ID required'], 400);
 
-    // Fetch existing task
-    $stmt = $pdo->prepare('SELECT * FROM tasks WHERE id = ?');
-    $stmt->execute([$id]);
-    $existing = $stmt->fetch();
-    if (!$existing) json_out(['error' => 'Not found'], 404);
+    $snap = $firestore->collection('tasks')->document((string)$id)->snapshot();
+    if (!$snap->exists()) json_out(['error' => 'Not found'], 404);
+    $existing = $snap->data();
 
-    // Members can only update status of their own tasks
+    $existingAssignees = $existing['assignees'] ?? [$existing['owner']];
     if ($_SESSION['role'] !== 'admin') {
-        if ($_SESSION['owner_code'] !== $existing['owner']) {
+        if (!in_array($_SESSION['owner_code'] ?? '', $existingAssignees)) {
             json_out(['error' => 'You can only update your own tasks'], 403);
         }
-        // Members can only change status
         $allowedFields = ['status'];
     } else {
-        $allowedFields = ['name','scope','category','priority','status','requested_by','due_date','owner','trashed','trashed_at'];
+        $allowedFields = ['name', 'scope', 'category', 'priority', 'status',
+                          'requested_by', 'due_date', 'owner', 'assignees', 'trashed', 'trashed_at'];
     }
 
-    $updates = [];
-    $params  = [];
+    $updates = [['path' => 'updated_at', 'value' => fs_server_time()]];
+
     foreach ($allowedFields as $f) {
-        if (array_key_exists($f, $input)) {
-            $updates[] = "$f = ?";
-            $params[]  = $input[$f];
+        if (!array_key_exists($f, $input)) continue;
+        $v = $input[$f];
+        if ($f === 'due_date' || $f === 'trashed_at') {
+            $v = $v ? fs_date($v) : null;
+        } elseif ($f === 'trashed') {
+            $v = (bool)$v;
+        } elseif ($f === 'assignees') {
+            $v = array_values(array_map('strtoupper', (array)$v));
+            // Re-derive primary owner from first assignee
+            if (!empty($v)) $updates[] = ['path' => 'owner', 'value' => $v[0]];
         }
+        $updates[] = ['path' => $f, 'value' => $v];
     }
 
-    if ($updates) {
-        $params[] = $id;
-        $pdo->prepare('UPDATE tasks SET ' . implode(', ', $updates) . ' WHERE id = ?')
-            ->execute($params);
-    }
+    $firestore->collection('tasks')->document((string)$id)->update($updates);
 
-    // Log status change
-    if (isset($input['status']) && $input['status'] !== $existing['status']) {
-        $log = $pdo->prepare('INSERT INTO activity_log (task_id,user_id,action,detail) VALUES (?,?,?,?)');
-        $log->execute([$id, $_SESSION['user_id'], 'status_changed',
-            $existing['status'] . ' → ' . $input['status']]);
+    // Log status changes
+    $prevStatus = $existing['status'] ?? null;
+    if (isset($input['status']) && $input['status'] !== $prevStatus) {
+        $firestore->collection('activity_log')->newDocument()->set([
+            'task_id'    => (string)$id,
+            'user_id'    => (string)$_SESSION['user_id'],
+            'action'     => 'status_changed',
+            'detail'     => $prevStatus . ' → ' . $input['status'],
+            'created_at' => fs_server_time(),
+        ]);
     }
 
     json_out(['success' => true]);
 }
 
-// ── DELETE — delete task (admin only) ─────────────────────────────────────
+// ── DELETE — delete task (admin only) ─────────────────────────────────────────
+
 if ($method === 'DELETE') {
     if (!$id) json_out(['error' => 'ID required'], 400);
+    require_admin();
 
-    $pdo->prepare('DELETE FROM tasks WHERE id = ?')->execute([$id]);
+    $taskRef = $firestore->collection('tasks')->document((string)$id);
+
+    // Delete subtask subcollection first
+    $subDocs = $taskRef->collection('subtasks')->documents();
+    foreach ($subDocs as $doc) { if ($doc->exists()) $doc->reference()->delete(); }
+
+    // Delete comments from root collection
+    $commentDocs = $firestore->collection('comments')
+        ->where('task_id', '=', (string)$id)->documents();
+    foreach ($commentDocs as $doc) { if ($doc->exists()) $doc->reference()->delete(); }
+
+    $taskRef->delete();
     json_out(['success' => true]);
 }

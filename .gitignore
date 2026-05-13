@@ -1,0 +1,37 @@
+# Credentials — never commit
+serviceAccountKey.json
+.env
+
+# PHP dependencies (run: composer install)
+vendor/
+
+# Firebase cache & local state
+.firebase/
+
+# Claude Code internals
+.agents/
+skills-lock.json
+memory/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+firebase-debug.log*
+firebase-debug.*.log*
+
+# Runtime data
+*.pid
+*.pid.lock
+
+# Node (if ever used)
+node_modules/
+.npm
+.yarn-integrity
+*.tgz
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+*.swp

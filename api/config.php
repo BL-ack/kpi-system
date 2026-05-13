@@ -1,40 +1,17 @@
 <?php
-// ============================================================
-//  config.php — Database connection
-//  EDIT THESE VALUES to match your GoDaddy MySQL credentials
-//  Find them in GoDaddy cPanel > MySQL Databases
-// ============================================================
+require_once __DIR__ . '/firestore_rest.php';
 
-define('DB_HOST', 'localhost');         // Usually localhost on GoDaddy
-define('DB_NAME', 'kpi_system'); // e.g. mysite_tasks
-define('DB_USER', 'root');   // e.g. mysite_admin
-define('DB_PASS', '');   // Your MySQL password
+define('APP_SECRET', 'change_this_to_a_random_string_32chars');
 
-define('APP_SECRET', 'change_this_to_a_random_string_32chars'); // Used for session security
-
-// Session config
 ini_set('session.cookie_httponly', 1);
 ini_set('session.use_strict_mode', 1);
 session_start();
 
-// DB Connection (PDO)
-try {
-    $pdo = new PDO(
-        "mysql:host=" . DB_HOST . ";dbname=" . DB_NAME . ";charset=utf8mb4",
-        DB_USER,
-        DB_PASS,
-        [
-            PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            PDO::ATTR_EMULATE_PREPARES   => false,
-        ]
-    );
-} catch (PDOException $e) {
-    http_response_code(500);
-    die(json_encode(['error' => 'Database connection failed.']));
-}
+$credPath  = getenv('FIREBASE_CREDENTIALS') ?: __DIR__ . '/../serviceAccountKey.json';
+$firestore = new FirestoreRest($credPath);
 
-// Helper: return JSON and exit
+// ── Auth helpers ──────────────────────────────────────────────────────────────
+
 function json_out($data, $code = 200) {
     http_response_code($code);
     header('Content-Type: application/json');
@@ -42,22 +19,67 @@ function json_out($data, $code = 200) {
     exit;
 }
 
-// Helper: require login
 function require_auth() {
-    if (empty($_SESSION['user_id'])) {
-        json_out(['error' => 'Not authenticated'], 401);
-    }
+    if (empty($_SESSION['user_id'])) json_out(['error' => 'Not authenticated'], 401);
 }
 
-// Helper: require admin
 function require_admin() {
     require_auth();
-    if ($_SESSION['role'] !== 'admin') {
-        json_out(['error' => 'Admin only'], 403);
-    }
+    if ($_SESSION['role'] !== 'admin') json_out(['error' => 'Admin only'], 403);
 }
 
-// CORS headers (adjust origin if needed)
+// ── Firestore helpers ─────────────────────────────────────────────────────────
+
+// Recursively convert Firestore Timestamps to strings, preserve everything else
+function fs_normalize($value, string $field = '') {
+    if ($value === null) return null;
+    if ($value instanceof DateTimeInterface) {
+        $dateOnlyFields = ['due_date', 'start_date'];
+        $fmt = in_array($field, $dateOnlyFields) ? 'Y-m-d' : 'Y-m-d H:i:s';
+        return $value->format($fmt);
+    }
+    if (is_array($value)) {
+        $out = [];
+        foreach ($value as $k => $v) $out[$k] = fs_normalize($v, $k);
+        return $out;
+    }
+    return $value;
+}
+
+// Convert a Firestore snapshot to a plain array the frontend can use.
+// Returns null if the document does not exist.
+function fs_to_array($snap): ?array {
+    if (!$snap->exists()) return null;
+    $data = $snap->data();
+    $norm = [];
+    foreach ($data as $k => $v) $norm[$k] = fs_normalize($v, $k);
+    // Expose mysql_id as `id` for frontend compatibility
+    $norm['id'] = isset($norm['mysql_id']) ? (int)$norm['mysql_id'] : (int)$snap->id();
+    return $norm;
+}
+
+// Get the next sequential integer ID for a root collection (max mysql_id + 1).
+// Safe for low-traffic internal tools; use a transaction counter for high concurrency.
+function fs_next_id(string $collection): int {
+    global $firestore;
+    $docs = $firestore->collection($collection)
+        ->orderBy('mysql_id', 'DESC')->limit(1)->documents();
+    foreach ($docs as $doc) {
+        if ($doc->exists()) return (int)($doc->data()['mysql_id'] ?? 0) + 1;
+    }
+    return 1;
+}
+
+function fs_server_time(): DateTimeImmutable {
+    return new DateTimeImmutable();
+}
+
+function fs_date(?string $dateStr): ?DateTimeImmutable {
+    if (!$dateStr) return null;
+    return new DateTimeImmutable($dateStr);
+}
+
+// CORS
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type');

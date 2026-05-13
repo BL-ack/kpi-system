@@ -80,13 +80,6 @@
           </button>
         </div>
 
-        <div style="padding:6px 0; border-bottom:1px solid var(--border)">
-          <div style="font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:.06em; color:var(--text3); padding:6px 16px 4px">App</div>
-          <button class="menu-item-link" id="install-btn" style="display:none; width: 100%; text-align: left;">
-            <span>📲</span> Install App
-          </button>
-        </div>
-
         <div style="padding:6px 0">
           <button class="menu-item-link" id="logout-btn" style="color:var(--high)">
             <span>↩</span> Sign out
@@ -598,7 +591,7 @@ async function applyDepartmentFilter() {
 
   // For non-admins, still restrict to own tasks
   if (!isAdmin && currentUser?.owner_code) {
-    allTasks = allTasks.filter(t => t.owner === currentUser.owner_code);
+    allTasks = allTasks.filter(t => (t.assignees || [t.owner]).includes(currentUser.owner_code));
   }
 
   updateKPIs(computeKPI(getTasksForCurrentFilter()));
@@ -626,7 +619,7 @@ async function loadTasks() {
   allTasks = d.tasks || [];
 
   if (!isAdmin && currentUser?.owner_code) {
-    allTasks = allTasks.filter(t => t.owner === currentUser.owner_code);
+    allTasks = allTasks.filter(t => (t.assignees || [t.owner]).includes(currentUser.owner_code));
   }
 
   updateKPIs(computeKPI(getTasksForCurrentFilter()));
@@ -744,7 +737,7 @@ function renderOwnerChart(ownerCode) {
 // ── RENDER ───────────────────────────────────────────────────────────────────
 function filteredTasks(owner) {
   return allTasks.filter(t => {
-    if (t.owner !== owner) return false;
+    if (!(t.assignees || [t.owner]).includes(owner)) return false;
 
     const now = new Date();
     const viewYear  = selectedYear  ?? now.getFullYear();
@@ -788,11 +781,12 @@ function filteredTasks(owner) {
     if (activeFilter !== 'all') {
       if (['high','med','low'].includes(activeFilter) && t.priority !== activeFilter) return false;
       if (['todo','inprog','done'].includes(activeFilter) && t.status !== activeFilter) return false;
+      if (allOwners.some(o => o.owner_code === activeFilter) && t.owner !== activeFilter) return false;
     }
 
     // Search filter
     if (searchQuery) {
-      const haystack = [t.name, t.scope, t.category, t.owner].join(' ').toLowerCase();
+      const haystack = [t.name, t.scope, t.category, t.owner, ...(t.assignees || [])].join(' ').toLowerCase();
       if (!haystack.includes(searchQuery)) return false;
     }
 
@@ -860,16 +854,17 @@ function render() {
     const doneTasks2  = tasks.filter(t => t.status === 'done');
 
     const renderTask = (t) => {
-      const pOpen    = openPanels[t.id];
-      const tab      = activeTabs[t.id] || 'subs';
+      const rowKey   = `${t.id}_${code}`;  // unique per task × owner column
+      const pOpen    = openPanels[rowKey];
+      const tab      = activeTabs[rowKey] || 'subs';
       const subDone  = parseInt(t.sub_done)  || 0;
       const subTotal = parseInt(t.sub_total) || 0;
       const badge    = dueBadge(t.due_date, t.status);
       const isDone   = t.status === 'done';
 
       return `
-      <div class="task-row${isDone ? ' task-row-done' : ''}" id="tr-${t.id}">
-        <div class="task-main" onclick="togglePanel(${t.id})" draggable="false">
+      <div class="task-row${isDone ? ' task-row-done' : ''}" id="tr-${rowKey}">
+        <div class="task-main" onclick="togglePanel('${rowKey}')" draggable="false">
         <span class="task-drag-handle" draggable="true"
           ondragstart="taskDragStart(event,${t.id},'${esc(t.owner)}')"
           ondragend="taskDragEnd(event)"
@@ -890,7 +885,7 @@ function render() {
               <option value="inprog" ${t.status==='inprog'?'selected':''}>🔄 In progress</option>
               <option value="done"   ${t.status==='done'  ?'selected':''}>✅ Done</option>
             </select>
-            <div class="task-meta" id="meta-${t.id}">
+            <div class="task-meta" id="meta-${rowKey}">
               <span>${subDone}/${subTotal} sub-tasks</span>
               ${t.comment_count > 0 ? `<span class="meta-dot"></span><span>${t.comment_count} comment${t.comment_count>1?'s':''}</span>` : ''}
               ${canEdit(t) ? `<span class="meta-dot"></span><span style="cursor:pointer;color:var(--text3)" onclick="event.stopPropagation();openEditModal(${t.id})">Edit</span>` : ''}
@@ -908,23 +903,23 @@ function render() {
             </div>
           </div>
         </div>
-        <div class="task-panel ${pOpen ? 'open' : ''}" id="panel-${t.id}">
+        <div class="task-panel ${pOpen ? 'open' : ''}" id="panel-${rowKey}">
           <div class="panel-tabs">
-            <button class="ptab ${tab==='subs'    ?'on':''}" onclick="switchTab(${t.id},'subs')">Sub-tasks (${subTotal})</button>
-            <button class="ptab ${tab==='comments'?'on':''}" onclick="switchTab(${t.id},'comments')">Comments (${t.comment_count||0})</button>
+            <button class="ptab ${tab==='subs'    ?'on':''}" onclick="switchTab('${rowKey}','subs')">Sub-tasks (${subTotal})</button>
+            <button class="ptab ${tab==='comments'?'on':''}" onclick="switchTab('${rowKey}','comments')">Comments (${t.comment_count||0})</button>
           </div>
-          <div class="panel-section ${tab==='subs'?'on':''}" id="subs-${t.id}">
-            <div id="sub-list-${t.id}">Loading…</div>
+          <div class="panel-section ${tab==='subs'?'on':''}" id="subs-${rowKey}">
+            <div id="sub-list-${rowKey}">Loading…</div>
             <div class="add-sub-row">
-              <input type="text" class="add-sub-input" id="newsub-${t.id}" placeholder="New sub-task...">
-              <button class="add-sub-btn" onclick="addSubTask(${t.id})">Add</button>
+              <input type="text" class="add-sub-input" id="newsub-${rowKey}" placeholder="New sub-task...">
+              <button class="add-sub-btn" onclick="addSubTask('${rowKey}')">Add</button>
             </div>
           </div>
-          <div class="panel-section ${tab==='comments'?'on':''}" id="comments-${t.id}">
-            <div id="comment-list-${t.id}">Loading…</div>
+          <div class="panel-section ${tab==='comments'?'on':''}" id="comments-${rowKey}">
+            <div id="comment-list-${rowKey}">Loading…</div>
             <div class="comment-input-row">
-              <textarea class="comment-input" id="ci-${t.id}" rows="2" placeholder="Add a comment…"></textarea>
-              <button class="comment-send" onclick="addComment(${t.id})">Post</button>
+              <textarea class="comment-input" id="ci-${rowKey}" rows="2" placeholder="Add a comment…"></textarea>
+              <button class="comment-send" onclick="addComment('${rowKey}')">Post</button>
             </div>
           </div>
         </div>
@@ -958,39 +953,41 @@ function render() {
       list.innerHTML = html;
     }
 
-    tasks.forEach(t => { if (openPanels[t.id]) loadPanel(t.id); });
+    tasks.forEach(t => { const rk = `${t.id}_${code}`; if (openPanels[rk]) loadPanel(rk); });
   });
 }
 
 // ── PANELS ───────────────────────────────────────────────────────────────────
-function togglePanel(id) {
-  openPanels[id] = !openPanels[id];
-  const panel = document.getElementById('panel-' + id);
-  if (openPanels[id]) { panel.classList.add('open'); loadPanel(id); }
-  else                 { panel.classList.remove('open'); }
+function togglePanel(rowKey) {
+  openPanels[rowKey] = !openPanels[rowKey];
+  const panel = document.getElementById('panel-' + rowKey);
+  if (openPanels[rowKey]) { panel.classList.add('open'); loadPanel(rowKey); }
+  else                     { panel.classList.remove('open'); }
 }
 
-function switchTab(id, tab) {
-  activeTabs[id] = tab;
-  const panel = document.getElementById('panel-' + id);
+function switchTab(rowKey, tab) {
+  activeTabs[rowKey] = tab;
+  const panel = document.getElementById('panel-' + rowKey);
   panel.querySelectorAll('.ptab').forEach((b,i) => b.classList.toggle('on', (i===0&&tab==='subs')||(i===1&&tab==='comments')));
   panel.querySelectorAll('.panel-section').forEach((s,i) => s.classList.toggle('on', (i===0&&tab==='subs')||(i===1&&tab==='comments')));
-  loadPanel(id);
+  loadPanel(rowKey);
 }
 
-async function loadPanel(id) {
-  const tab = activeTabs[id] || 'subs';
-  const r = await fetch(API + 'tasks.php?id=' + id);
+async function loadPanel(rowKey) {
+  const taskId = String(rowKey).split('_')[0];
+  const tab = activeTabs[rowKey] || 'subs';
+  const r = await fetch(API + 'tasks.php?id=' + taskId);
   const t = await r.json();
-  if (tab === 'subs') renderSubs(id, t.subtasks || []);
-  else                renderComments(id, t.comments || []);
+  if (tab === 'subs') renderSubs(rowKey, t.subtasks || []);
+  else                renderComments(rowKey, t.comments || []);
 }
 
 // ── SUBTASKS (with drag-to-reorder) ──────────────────────────────────────────
-function renderSubs(taskId, subs) {
+function renderSubs(rowKey, subs) {
+  const taskId  = String(rowKey).split('_')[0];
   const task    = allTasks.find(t => t.id == taskId);
   const canEdit = isAdmin || (task && currentUser.owner_code === task.owner);
-  const el      = document.getElementById('sub-list-' + taskId);
+  const el      = document.getElementById('sub-list-' + rowKey);
 
   if (!subs.length) {
     el.innerHTML = '<p style="font-size:12px;color:var(--text3);padding:6px 0">No sub-tasks yet.</p>';
@@ -1031,22 +1028,22 @@ function renderSubs(taskId, subs) {
         <input type="checkbox" class="sub-cb"
                ${isDone ? 'checked' : ''}
                ${canEdit ? '' : 'disabled'}
-               onchange="toggleSub(${s.id}, ${taskId}, this)">
+               onchange="toggleSub(${s.id}, '${rowKey}', this)">
       </div>
       <div class="sub-item-body">
         <div class="sub-item-top">
           <label class="sub-label ${isDone ? 'done-lbl' : ''}">${esc(s.label)}</label>
-          ${canEdit ? `<button class="sub-delete" onclick="deleteSubTask(${s.id}, ${taskId}); event.stopPropagation()">×</button>` : ''}
+          ${canEdit ? `<button class="sub-delete" onclick="deleteSubTask(${s.id}, '${rowKey}'); event.stopPropagation()">×</button>` : ''}
         </div>
         ${hasMetaRow ? datePills : ''}
       </div>
     </div>`;
   }).join('');
 
-  if (canEdit) attachDragHandlers(el, taskId);
+  if (canEdit) attachDragHandlers(el, rowKey);
 }
 
-function attachDragHandlers(container, taskId) {
+function attachDragHandlers(container, rowKey) {
   let draggedEl = null;
 
   container.querySelectorAll('.sub-item').forEach(item => {
@@ -1058,7 +1055,7 @@ function attachDragHandlers(container, taskId) {
     item.addEventListener('dragend', () => {
       item.classList.remove('dragging');
       container.querySelectorAll('.sub-item').forEach(i => i.classList.remove('drag-over'));
-      saveSubOrder(container, taskId);
+      saveSubOrder(container, rowKey);
     });
     item.addEventListener('dragover', e => {
       e.preventDefault();
@@ -1074,7 +1071,8 @@ function attachDragHandlers(container, taskId) {
   });
 }
 
-async function saveSubOrder(container, taskId) {
+async function saveSubOrder(container, rowKey) {
+  const taskId = String(rowKey).split('_')[0];
   const items = [...container.querySelectorAll('.sub-item')];
   const order = items.map((el, i) => ({ id: parseInt(el.dataset.subId), sort_order: i + 1 }));
   await Promise.all(order.map(({ id, sort_order }) =>
@@ -1087,8 +1085,9 @@ async function saveSubOrder(container, taskId) {
   showToast('Order saved');
 }
 
-async function addSubTask(taskId) {
-  const input = document.getElementById('newsub-' + taskId);
+async function addSubTask(rowKey) {
+  const taskId = String(rowKey).split('_')[0];
+  const input = document.getElementById('newsub-' + rowKey);
   const label = input.value.trim();
   if (!label) return;
 
@@ -1101,45 +1100,48 @@ async function addSubTask(taskId) {
   input.value = '';
   const task = allTasks.find(t => t.id == taskId);
   if (task) task.sub_total = (parseInt(task.sub_total) || 0) + 1;
-  loadPanel(taskId);
-  updateTaskMeta(taskId);
+  loadPanel(rowKey);
+  updateTaskMeta(rowKey);
   showToast('Sub-task added');
 }
 
-async function toggleSub(subId, taskId, cb) {
+async function toggleSub(subId, rowKey, cb) {
+  const taskId = String(rowKey).split('_')[0];
   const val = cb.checked ? 1 : 0;
   await fetch(API + 'subtasks.php?id=' + subId, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ is_done: val })
+    body: JSON.stringify({ is_done: val, task_id: taskId })
   });
   const task = allTasks.find(t => t.id == taskId);
   if (task) task.sub_done = parseInt(task.sub_done || 0) + (val ? 1 : -1);
   const label = cb.nextElementSibling;
   if (label) label.classList.toggle('done-lbl', cb.checked);
-  updateTaskMeta(taskId);
+  updateTaskMeta(rowKey);
   showToast(val ? 'Sub-task done ✓' : 'Sub-task reopened');
 }
 
-async function deleteSubTask(subId, taskId) {
+async function deleteSubTask(subId, rowKey) {
   if (!confirm('Delete this sub-task?')) return;
+  const taskId = String(rowKey).split('_')[0];
   await fetch(API + 'subtasks.php?id=' + subId, { method: 'DELETE' });
   const task = allTasks.find(t => t.id == taskId);
   if (task) {
     task.sub_total = Math.max(0, (parseInt(task.sub_total) || 0) - 1);
     if (task.sub_done > task.sub_total) task.sub_done = task.sub_total;
   }
-  loadPanel(taskId);
-  updateTaskMeta(taskId);
+  loadPanel(rowKey);
+  updateTaskMeta(rowKey);
   showToast('Sub-task deleted');
 }
 
-function updateTaskMeta(taskId) {
+function updateTaskMeta(rowKey) {
+  const taskId = String(rowKey).split('_')[0];
   const task = allTasks.find(t => t.id == taskId);
   if (!task) return;
   const subDone  = parseInt(task.sub_done)  || 0;
   const subTotal = parseInt(task.sub_total) || 0;
-  const metaEl   = document.getElementById('meta-' + taskId);
+  const metaEl   = document.getElementById('meta-' + rowKey);
   if (!metaEl) return;
   const canEdit  = isAdmin || currentUser.owner_code === task.owner;
   metaEl.innerHTML = `
@@ -1161,8 +1163,8 @@ function updateTaskMeta(taskId) {
 }
 
 // ── COMMENTS ─────────────────────────────────────────────────────────────────
-function renderComments(taskId, comments) {
-  const el = document.getElementById('comment-list-' + taskId);
+function renderComments(rowKey, comments) {
+  const el = document.getElementById('comment-list-' + rowKey);
   if (!comments.length) {
     el.innerHTML = '<p style="font-size:12px;color:var(--text3);padding:6px 0 10px">No comments yet.</p>';
     return;
@@ -1174,8 +1176,9 @@ function renderComments(taskId, comments) {
     </div>`).join('') + '</div>';
 }
 
-async function addComment(taskId) {
-  const input = document.getElementById('ci-' + taskId);
+async function addComment(rowKey) {
+  const taskId = String(rowKey).split('_')[0];
+  const input = document.getElementById('ci-' + rowKey);
   const body  = input.value.trim();
   if (!body) return;
   const r = await fetch(API + 'comments.php', {
@@ -1187,7 +1190,7 @@ async function addComment(taskId) {
     input.value = '';
     const task = allTasks.find(t => t.id == taskId);
     if (task) task.comment_count = (parseInt(task.comment_count)||0) + 1;
-    loadPanel(taskId);
+    loadPanel(rowKey);
     showToast('Comment posted');
   }
 }
@@ -1219,8 +1222,10 @@ async function changeStatus(id, sel) {
       if (task) {
         task.sub_done  = parseInt(task.sub_total) || 0;
       }
-      // Refresh the open panel if it's visible
-      if (openPanels[id]) loadPanel(id);
+      // Refresh any open panels for this task across owner columns
+      Object.keys(openPanels).forEach(rk => {
+        if (rk.startsWith(id + '_') && openPanels[rk]) loadPanel(rk);
+      });
     }
   }
 
@@ -1651,22 +1656,20 @@ async function tmOpenEdit(id) {
   document.getElementById('tm-due').value      = t.due_date     || '';
   document.getElementById('tm-ai-input').value = '';
   document.getElementById('tm-delete-btn').classList.remove('hidden');
-  selectedOwners = [t.owner];
+  selectedOwners = t.assignees || [t.owner];
   // Populate pendingSubtasks from existing subtasks
   window.pendingSubtasks = (t.subtasks || []).map(s => {
-    let dependsOn = [];
-    if (s.depends_on) {
-      try { dependsOn = typeof s.depends_on === 'string' ? JSON.parse(s.depends_on) : [s.depends_on]; }
-      catch (e) { dependsOn = []; }
-    }
+    let dependsOn = Array.isArray(s.depends_on) ? s.depends_on.map(Number).filter(Boolean) : [];
     return {
-      id:         Number(s.id),
+      id:         s.id,
       label:      s.label      || '',
-      owners:     [t.owner],
+      owners:     (s.completion && Object.keys(s.completion).length)
+                    ? Object.keys(s.completion)
+                    : (t.assignees || [t.owner]),
       start_date: s.start_date || null,
       due_date:   s.due_date   || null,
       milestone:  Number(s.milestone) === 1,
-      depends_on: dependsOn.map(Number).filter(Boolean)
+      depends_on: dependsOn
     };
   });
   tmExpandedIdx = -1;
@@ -1707,48 +1710,50 @@ document.getElementById('tm-save-btn').addEventListener('click', async () => {
     // Fetch current subtasks from DB
     const existingR = await fetch(API + 'tasks.php?id=' + id);
     const existingT = await existingR.json();
-    const existingIds = (existingT.subtasks || []).map(s => Number(s.id));
+    const existingIds = (existingT.subtasks || []).map(s => String(s.id));
 
     // Delete subtasks removed in modal
-    const toDelete = existingIds.filter(eid => !subs.some(s => Number(s.id) === eid));
+    const toDelete = existingIds.filter(eid => !subs.some(s => String(s.id) === eid));
     await Promise.all(toDelete.map(eid =>
-      fetch(API + 'subtasks.php?id=' + eid, { method: 'DELETE' })
+      fetch(API + 'subtasks.php?id=' + eid + '&task_id=' + id, { method: 'DELETE' })
     ));
 
-    // id map: epoch id → db id (for existing subs, they're the same)
+    // id map: temp epoch id → db id (for existing subs, they map to themselves)
     const idToDbId = {};
     subs.forEach(s => {
-      if (existingIds.includes(Number(s.id))) idToDbId[Number(s.id)] = Number(s.id);
+      if (existingIds.includes(String(s.id))) idToDbId[String(s.id)] = String(s.id);
     });
 
     // Add new subtasks (id not in existingIds = new, has epoch id)
-    const newSubs = subs.filter(s => !existingIds.includes(Number(s.id)));
+    const newSubs = subs.filter(s => !existingIds.includes(String(s.id)));
     for (const sub of newSubs) {
-      const resolvedDeps = (sub.depends_on || []).map(dep => idToDbId[dep] || null).filter(Boolean);
+      const resolvedDeps = (sub.depends_on || []).map(dep => idToDbId[String(dep)] || null).filter(Boolean);
       const res = await fetch(API + 'subtasks.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          task_id:    id,
-          label:      sub.label || '',
-          start_date: sub.start_date || null,
-          due_date:   sub.due_date   || null,
-          milestone:  !!sub.milestone,
-          depends_on: resolvedDeps.length ? resolvedDeps : null
+          task_id:     id,
+          label:       sub.label || '',
+          start_date:  sub.start_date || null,
+          due_date:    sub.due_date   || null,
+          milestone:   !!sub.milestone,
+          depends_on:  resolvedDeps.length ? resolvedDeps : null,
+          assigned_to: sub.owners && sub.owners.length ? sub.owners : null
         })
       });
       const saved = await res.json();
-      if (saved.id) idToDbId[Number(sub.id)] = saved.id;
+      if (saved.id) idToDbId[String(sub.id)] = saved.id;
     }
 
     // Update existing subtasks
-    const existingSubs = subs.filter(s => existingIds.includes(Number(s.id)));
+    const existingSubs = subs.filter(s => existingIds.includes(String(s.id)));
     await Promise.all(existingSubs.map(sub => {
-      const resolvedDeps = (sub.depends_on || []).map(dep => idToDbId[dep] || dep).filter(Boolean);
+      const resolvedDeps = (sub.depends_on || []).map(dep => idToDbId[String(dep)] || dep).filter(Boolean);
       return fetch(API + 'subtasks.php?id=' + sub.id, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          task_id:    id,
           label:      sub.label || '',
           start_date: sub.start_date || null,
           due_date:   sub.due_date   || null,
@@ -1764,46 +1769,33 @@ document.getElementById('tm-save-btn').addEventListener('click', async () => {
     return;
   }
 
-  // ── ADD (one task per owner) ───────────────────────────────────
+  // ── ADD (single task, multiple assignees) ─────────────────────
   const owners = selectedOwners;
-  const multi  = owners.length > 1;
 
-  const ownerSubsMap = {};
-  owners.forEach(code => { ownerSubsMap[code] = []; });
-  subs.forEach(s => {
-    const subOwners = Array.isArray(s.owners) ? s.owners : owners;
-    subOwners.forEach(code => {
-      if (ownerSubsMap[code] !== undefined) ownerSubsMap[code].push(s);
-    });
+  showToast('Saving task…');
+
+  const taskBody = { assignees: owners, name, scope, category, priority, status, due_date, requested_by };
+  const r = await fetch(API + 'tasks.php', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(taskBody)
   });
+  const d = await r.json();
 
-  showToast(multi ? `Creating tasks for ${owners.length} owners…` : 'Saving task…');
-
-  for (const ownerCode of owners) {
-    const taskBody = { owner: ownerCode, name, scope, category, priority, status, due_date, requested_by };
-    const r = await fetch(API + 'tasks.php', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(taskBody)
-    });
-    const d = await r.json();
-    if (!d.id) continue;
-
-    const assignedSubs = ownerSubsMap[ownerCode] || [];
+  if (d.id) {
     const idToDbId = {};
-
-    for (const sub of assignedSubs) {
+    for (const sub of subs) {
       const epochId      = sub.id || null;
       const resolvedDeps = (sub.depends_on || []).map(dep => idToDbId[dep] || null).filter(Boolean);
-
       const res = await fetch(API + 'subtasks.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          task_id:    d.id,
-          label:      sub.label || '',
-          start_date: sub.start_date || null,
-          due_date:   sub.due_date   || null,
-          milestone:  !!sub.milestone,
-          depends_on: resolvedDeps.length ? resolvedDeps : null
+          task_id:     d.id,
+          label:       sub.label || '',
+          start_date:  sub.start_date || null,
+          due_date:    sub.due_date   || null,
+          milestone:   !!sub.milestone,
+          depends_on:  resolvedDeps.length ? resolvedDeps : null,
+          assigned_to: sub.owners && sub.owners.length ? sub.owners : null
         })
       });
       const saved = await res.json();
@@ -1813,7 +1805,7 @@ document.getElementById('tm-save-btn').addEventListener('click', async () => {
 
   window.pendingSubtasks = [];
   tmClose();
-  showToast(multi ? `${owners.length} tasks created ✓` : 'Task added ✓');
+  showToast('Task added ✓');
   loadTasks();
 });
  
@@ -2012,7 +2004,7 @@ function taskDragStart(event, taskId, ownerCode) {
 
   // Mark the row as dragging (slight delay so browser snapshot looks normal)
   requestAnimationFrame(() => {
-    const row = document.getElementById('tr-' + taskId);
+    const row = document.getElementById('tr-' + taskId + '_' + ownerCode);
     if (row) row.classList.add('owner-dragging');
   });
 
@@ -2224,50 +2216,10 @@ async function trashFabDrop(event) {
 }
 
 </script>
-<script>
-// ── PWA Install Prompt ─────────────────────────────────────────────────────
-let deferredPrompt = null;
-const installBtn = document.getElementById('install-btn');
-
-window.addEventListener('beforeinstallprompt', (e) => {
-  console.log('✅ beforeinstallprompt event FIRED!');
-  e.preventDefault();
-  deferredPrompt = e;
-  if (installBtn) installBtn.style.display = 'inline-flex';
-});
-
-if (installBtn) {
-  installBtn.addEventListener('click', async () => {
-    if (!deferredPrompt) {
-      console.log('No deferred prompt available');
-      return;
-    }
-    deferredPrompt.prompt();
-    const choiceResult = await deferredPrompt.userChoice;
-    console.log('User choice:', choiceResult.outcome);
-    deferredPrompt = null;
-    installBtn.style.display = 'none';
-  });
-}
-
-window.addEventListener('appinstalled', () => {
-  console.log('PWA was installed');
-  if (installBtn) installBtn.style.display = 'none';
-});
-</script>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script src="js/gantt.js"></script>
-<script>
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js')
-      .then(reg => console.log('Service Worker registered', reg))
-      .catch(err => console.log('Service Worker registration failed', err));
-  });
-}
-</script>
 
 <div id="trash-fab"
   ondragover="trashFabOver(event)"

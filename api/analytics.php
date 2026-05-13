@@ -3,110 +3,117 @@ require_once 'config.php';
 header('Content-Type: application/json');
 require_auth();
 
-// ── Determine if member (restrict to own data) ────────────────────────────
-$isMember   = $_SESSION['role'] !== 'admin';
-$ownerCode  = $_SESSION['owner_code'] ?? null;
+$isMember  = $_SESSION['role'] !== 'admin';
+$ownerCode = $_SESSION['owner_code'] ?? null;
 
-$ownerWhere      = $isMember ? "AND t.owner = " . $pdo->quote($ownerCode) : "";
-$ownerWhereClean = $isMember ? "WHERE t.owner = " . $pdo->quote($ownerCode) : "";
+// Fetch all tasks (non-trashed). Filter by owner if member.
+$q = $firestore->collection('tasks')->where('trashed', '=', false);
+if ($isMember && $ownerCode) $q = $q->where('owner', '=', $ownerCode);
 
-// ── 1. Task Volume Over Time ──────────────────────────────────────────────
-$stmt = $pdo->query("
-    SELECT
-        DATE_FORMAT(DATE_SUB(created_at, INTERVAL (DAYOFWEEK(created_at)+5)%7 DAY), '%Y-%m-%d') AS week_start,
-        COUNT(*) AS created
-    FROM tasks t
-    WHERE created_at >= DATE_SUB(NOW(), INTERVAL 12 WEEK)
-    $ownerWhere
-    GROUP BY week_start
-    ORDER BY week_start ASC
-");
-$volumeRaw = $stmt->fetchAll();
+$allTasks = [];
+foreach ($q->documents() as $doc) {
+    if ($doc->exists()) $allTasks[] = fs_to_array($doc);
+}
 
-$stmt2 = $pdo->query("
-    SELECT
-        DATE_FORMAT(DATE_SUB(updated_at, INTERVAL (DAYOFWEEK(updated_at)+5)%7 DAY), '%Y-%m-%d') AS week_start,
-        COUNT(*) AS completed
-    FROM tasks t
-    WHERE status = 'done'
-      AND updated_at >= DATE_SUB(NOW(), INTERVAL 12 WEEK)
-    $ownerWhere
-    GROUP BY week_start
-    ORDER BY week_start ASC
-");
-$completionsRaw = $stmt2->fetchAll();
+// ── Helper: get the Monday of the week for a date string ─────────────────────
+function week_monday(string $dateStr): string {
+    $ts = strtotime($dateStr);
+    // ISO week: Monday = 1
+    $dow = (int)date('N', $ts); // 1=Mon ... 7=Sun
+    return date('Y-m-d', $ts - ($dow - 1) * 86400);
+}
 
-// Fill missing weeks and merge (unchanged)
+// ── 1. Task Volume Over Time (last 12 weeks) ──────────────────────────────────
 $weeks = [];
 for ($i = 11; $i >= 0; $i--) {
-    $d = date('Y-m-d', strtotime("monday -{$i} weeks"));
-    $weeks[$d] = ['week_start' => $d, 'created' => 0, 'completed' => 0,
-                  'label' => date('d M', strtotime($d))];
+    $monday = date('Y-m-d', strtotime("monday -{$i} weeks"));
+    $weeks[$monday] = [
+        'week_start' => $monday,
+        'created'    => 0,
+        'completed'  => 0,
+        'label'      => date('d M', strtotime($monday)),
+    ];
 }
-foreach ($volumeRaw      as $r) { if (isset($weeks[$r['week_start']])) $weeks[$r['week_start']]['created']   = (int)$r['created'];   }
-foreach ($completionsRaw as $r) { if (isset($weeks[$r['week_start']])) $weeks[$r['week_start']]['completed'] = (int)$r['completed']; }
+
+$cutoff = strtotime('-12 weeks monday');
+
+foreach ($allTasks as $t) {
+    $createdStr  = $t['created_at'] ?? null;
+    $updatedStr  = $t['updated_at'] ?? null;
+
+    if ($createdStr) {
+        $ts = strtotime($createdStr);
+        if ($ts >= $cutoff) {
+            $m = week_monday(date('Y-m-d', $ts));
+            if (isset($weeks[$m])) $weeks[$m]['created']++;
+        }
+    }
+
+    if ($t['status'] === 'done' && $updatedStr) {
+        $ts = strtotime($updatedStr);
+        if ($ts >= $cutoff) {
+            $m = week_monday(date('Y-m-d', $ts));
+            if (isset($weeks[$m])) $weeks[$m]['completed']++;
+        }
+    }
+}
 $volumeData = array_values($weeks);
 
-// ── 3. Status Breakdown by Owner ──────────────────────────────────────────
-$stmt = $pdo->query("
-    SELECT
-        t.owner,
-        u.name AS owner_name,
-        t.status,
-        COUNT(*) AS cnt
-    FROM tasks t
-    LEFT JOIN users u ON u.owner_code = t.owner AND u.role = 'member'
-    " . ($isMember ? "WHERE t.owner = " . $pdo->quote($ownerCode) : "") . "
-    GROUP BY t.owner, u.name, t.status
-    ORDER BY t.owner, t.status
-");
-$rows = $stmt->fetchAll();
+// ── 2. Status Breakdown by Owner ──────────────────────────────────────────────
 $ownerMap = [];
-foreach ($rows as $r) {
-    $oc = $r['owner'];
+foreach ($allTasks as $t) {
+    $oc = $t['owner'] ?? '?';
     if (!isset($ownerMap[$oc])) {
-        $ownerMap[$oc] = ['owner' => $oc, 'name' => $r['owner_name'] ?: $oc,
+        $ownerMap[$oc] = ['owner' => $oc, 'name' => $oc,
                           'todo' => 0, 'inprog' => 0, 'done' => 0, 'total' => 0];
     }
-    $ownerMap[$oc][$r['status']] = (int)$r['cnt'];
-    $ownerMap[$oc]['total'] += (int)$r['cnt'];
+    $status = $t['status'] ?? 'todo';
+    $ownerMap[$oc][$status]++;
+    $ownerMap[$oc]['total']++;
+}
+
+// Enrich owner names from users collection
+$userDocs = $firestore->collection('users')
+    ->where('owner_code', '!=', null)->documents();
+foreach ($userDocs as $doc) {
+    if (!$doc->exists()) continue;
+    $u  = $doc->data();
+    $oc = $u['owner_code'] ?? null;
+    if ($oc && isset($ownerMap[$oc])) $ownerMap[$oc]['name'] = $u['name'];
 }
 $ownerData = array_values($ownerMap);
 
-// ── 5. Activity Heatmap ───────────────────────────────────────────────────
-$stmt = $pdo->query("
-    SELECT DATE(created_at) AS day, COUNT(*) AS activity
-    FROM tasks t
-    WHERE created_at >= DATE_SUB(NOW(), INTERVAL 8 WEEK)
-    $ownerWhere
-    GROUP BY DATE(created_at)
-    UNION ALL
-    SELECT DATE(updated_at) AS day, COUNT(*) AS activity
-    FROM tasks t
-    WHERE updated_at >= DATE_SUB(NOW(), INTERVAL 8 WEEK)
-      AND updated_at != created_at
-    $ownerWhere
-    GROUP BY DATE(updated_at)
-");
-$heatRaw = $stmt->fetchAll();
-
-// Aggregate + build grid (unchanged)
+// ── 3. Activity Heatmap (last 8 weeks) ───────────────────────────────────────
 $heatMap = [];
-foreach ($heatRaw as $r) {
-    $heatMap[$r['day']] = ($heatMap[$r['day']] ?? 0) + (int)$r['activity'];
+$heatCutoff = strtotime('-8 weeks monday');
+
+foreach ($allTasks as $t) {
+    foreach (['created_at', 'updated_at'] as $field) {
+        $val = $t[$field] ?? null;
+        if (!$val) continue;
+        $ts  = strtotime($val);
+        if ($ts < $heatCutoff) continue;
+        $day = date('Y-m-d', $ts);
+        // For updated_at, only count if different from created_at
+        if ($field === 'updated_at' && $t['created_at'] === $t['updated_at']) continue;
+        $heatMap[$day] = ($heatMap[$day] ?? 0) + 1;
+    }
 }
 
-$heatGrid = [];
+$heatGrid    = [];
 $maxActivity = 0;
 for ($w = 7; $w >= 0; $w--) {
-    $weekData = [];
+    $weekDays = [];
     for ($d = 0; $d <= 6; $d++) {
         $date = date('Y-m-d', strtotime("monday -{$w} weeks +{$d} days"));
         $act  = $heatMap[$date] ?? 0;
         if ($act > $maxActivity) $maxActivity = $act;
-        $weekData[] = ['date' => $date, 'day' => date('D', strtotime($date)), 'activity' => $act];
+        $weekDays[] = ['date' => $date, 'day' => date('D', strtotime($date)), 'activity' => $act];
     }
-    $heatGrid[] = ['week_label' => date('d M', strtotime("monday -{$w} weeks")), 'days' => $weekData];
+    $heatGrid[] = [
+        'week_label' => date('d M', strtotime("monday -{$w} weeks")),
+        'days'       => $weekDays,
+    ];
 }
 
 json_out([

@@ -5,7 +5,7 @@ header('Content-Type: application/json');
 $method = $_SERVER['REQUEST_METHOD'];
 $input  = json_decode(file_get_contents('php://input'), true) ?? [];
 
-// GET /api/auth.php — return current session
+// GET — return current session
 if ($method === 'GET') {
     if (!empty($_SESSION['user_id'])) {
         json_out([
@@ -20,7 +20,7 @@ if ($method === 'GET') {
     }
 }
 
-// POST /api/auth.php — login or logout
+// POST — login or logout
 if ($method === 'POST') {
     $action = $input['action'] ?? '';
 
@@ -28,15 +28,20 @@ if ($method === 'POST') {
         $email    = trim($input['email'] ?? '');
         $password = $input['password'] ?? '';
 
-        if (!$email || !$password) {
-            json_out(['error' => 'Email and password required'], 400);
+        if (!$email || !$password) json_out(['error' => 'Email and password required'], 400);
+
+        // Look up user by email in Firestore
+        $docs = $firestore->collection('users')
+            ->where('email', '=', $email)
+            ->limit(1)
+            ->documents();
+
+        $user = null;
+        foreach ($docs as $doc) {
+            if ($doc->exists()) { $user = fs_to_array($doc); break; }
         }
 
-        $stmt = $pdo->prepare('SELECT * FROM users WHERE email = ? LIMIT 1');
-        $stmt->execute([$email]);
-        $user = $stmt->fetch();
-
-        if (!$user || !password_verify($password, $user['password'])) {
+        if (!$user || !password_verify($password, $user['password_hash'])) {
             json_out(['error' => 'Invalid email or password'], 401);
         }
 
@@ -44,13 +49,13 @@ if ($method === 'POST') {
         $_SESSION['user_id']    = $user['id'];
         $_SESSION['name']       = $user['name'];
         $_SESSION['role']       = $user['role'];
-        $_SESSION['owner_code'] = $user['owner_code'];
+        $_SESSION['owner_code'] = $user['owner_code'] ?? null;
 
         json_out([
             'success'    => true,
             'name'       => $user['name'],
             'role'       => $user['role'],
-            'owner_code' => $user['owner_code'],
+            'owner_code' => $user['owner_code'] ?? null,
         ]);
     }
 

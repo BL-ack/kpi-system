@@ -5,38 +5,69 @@ header('Content-Type: application/json');
 require_auth();
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
-    $stmt = $pdo->query(
-        'SELECT t.*,
-            (SELECT COUNT(*) FROM subtasks s WHERE s.task_id = t.id) AS sub_total,
-            (SELECT COUNT(*) FROM subtasks s WHERE s.task_id = t.id AND s.is_done = 1) AS sub_done,
-            (SELECT COUNT(*) FROM comments c WHERE c.task_id = t.id) AS comment_count
-         FROM tasks t
-         WHERE t.trashed = 1
-         ORDER BY t.trashed_at DESC'
-    );
-    json_out(['tasks' => $stmt->fetchAll()]);
+    $docs = $firestore->collection('tasks')
+        ->where('trashed', '=', true)
+        ->orderBy('trashed_at', 'DESC')
+        ->documents();
+
+    $tasks = [];
+    foreach ($docs as $doc) {
+        if (!$doc->exists()) continue;
+        $tasks[] = fs_to_array($doc);
+    }
+
+    json_out(['tasks' => $tasks]);
 }
 
 $input  = json_decode(file_get_contents('php://input'), true) ?? [];
 $action = $input['action'] ?? '';
-$id     = intval($input['id'] ?? 0);
+$id     = (int)($input['id'] ?? 0);
 
 if ($action === 'trash') {
-    $pdo->prepare('UPDATE tasks SET trashed = 1, trashed_at = NOW() WHERE id = ?')->execute([$id]);
+    $firestore->collection('tasks')->document((string)$id)->update([
+        ['path' => 'trashed',    'value' => true],
+        ['path' => 'trashed_at', 'value' => fs_server_time()],
+        ['path' => 'updated_at', 'value' => fs_server_time()],
+    ]);
     json_out(['success' => true]);
 
 } elseif ($action === 'restore') {
-    $pdo->prepare('UPDATE tasks SET trashed = 0, trashed_at = NULL WHERE id = ?')->execute([$id]);
+    $firestore->collection('tasks')->document((string)$id)->update([
+        ['path' => 'trashed',    'value' => false],
+        ['path' => 'trashed_at', 'value' => null],
+        ['path' => 'updated_at', 'value' => fs_server_time()],
+    ]);
     json_out(['success' => true]);
 
 } elseif ($action === 'delete') {
     require_admin();
-    $pdo->prepare('DELETE FROM tasks WHERE id = ? AND trashed = 1')->execute([$id]);
+    $taskRef = $firestore->collection('tasks')->document((string)$id);
+
+    // Verify it is actually trashed before permanent delete
+    $snap = $taskRef->snapshot();
+    if ($snap->exists() && $snap->data()['trashed']) {
+        $subDocs = $taskRef->collection('subtasks')->documents();
+        foreach ($subDocs as $doc) { if ($doc->exists()) $doc->reference()->delete(); }
+        $commentDocs = $firestore->collection('comments')
+            ->where('task_id', '=', (string)$id)->documents();
+        foreach ($commentDocs as $doc) { if ($doc->exists()) $doc->reference()->delete(); }
+        $taskRef->delete();
+    }
     json_out(['success' => true]);
 
 } elseif ($action === 'empty') {
     require_admin();
-    $pdo->prepare('DELETE FROM tasks WHERE trashed = 1')->execute();
+    $docs = $firestore->collection('tasks')->where('trashed', '=', true)->documents();
+    foreach ($docs as $doc) {
+        if (!$doc->exists()) continue;
+        $ref = $doc->reference();
+        $subDocs = $ref->collection('subtasks')->documents();
+        foreach ($subDocs as $sub) { if ($sub->exists()) $sub->reference()->delete(); }
+        $commentDocs = $firestore->collection('comments')
+            ->where('task_id', '=', $doc->id())->documents();
+        foreach ($commentDocs as $c) { if ($c->exists()) $c->reference()->delete(); }
+        $ref->delete();
+    }
     json_out(['success' => true]);
 
 } else {
