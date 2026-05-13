@@ -1,0 +1,15 @@
+.git
+.gitignore
+.agents
+.firebaserc
+*.md
+*.sql
+node_modules
+firebase-migration
+vendor
+serviceAccountKey.json
+.env
+docker-compose.yml
+deploy.sh
+skills-lock.json
+CLAUDE.md

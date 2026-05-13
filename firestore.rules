@@ -1,0 +1,61 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper: check if caller is authenticated
+    function isAuth() {
+      return request.auth != null;
+    }
+
+    // Helper: check if caller is admin (store role in custom claims via Admin SDK)
+    function isAdmin() {
+      return isAuth() && request.auth.token.role == 'admin';
+    }
+
+    // Helper: caller's owner_code matches the document's owner field
+    function isOwner(ownerCode) {
+      return isAuth() && request.auth.token.owner_code == ownerCode;
+    }
+
+    // Helper: caller is listed in the task's assignees array
+    function isAssignee(taskData) {
+      return isAuth() && request.auth.token.owner_code in taskData.assignees;
+    }
+
+    // Users: only admin can write; authenticated users can read
+    match /users/{userId} {
+      allow read: if isAuth();
+      allow write: if isAdmin();
+    }
+
+    // Tasks: all authenticated users can read; writes scoped by role
+    match /tasks/{taskId} {
+      allow read: if isAuth();
+      allow create: if isAuth();
+      allow update: if isAdmin() || isAssignee(resource.data);
+      allow delete: if isAdmin();
+
+      // Subtasks: any assignee of the parent task can write
+      match /subtasks/{subtaskId} {
+        allow read: if isAuth();
+        allow create: if isAdmin() || request.auth.token.owner_code in get(/databases/$(database)/documents/tasks/$(taskId)).data.assignees;
+        allow update: if isAdmin() || request.auth.token.owner_code in get(/databases/$(database)/documents/tasks/$(taskId)).data.assignees;
+        allow delete: if isAdmin() || request.auth.token.owner_code in get(/databases/$(database)/documents/tasks/$(taskId)).data.assignees;
+      }
+    }
+
+    // Comments: any authenticated user can create; delete only by author or admin
+    match /comments/{commentId} {
+      allow read: if isAuth();
+      allow create: if isAuth();
+      allow delete: if isAdmin() || request.auth.uid == resource.data.user_id;
+      allow update: if false; // comments are immutable
+    }
+
+    // Activity log: read-only for authenticated users; writes only from server (Admin SDK bypasses rules)
+    match /activity_log/{logId} {
+      allow read: if isAuth();
+      allow write: if false;
+    }
+  }
+}

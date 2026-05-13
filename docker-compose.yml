@@ -1,0 +1,19 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: 8080
+      APP_ENV: development
+      # Path inside the container where the secret is mounted
+      FIREBASE_CREDENTIALS: /secrets/serviceAccountKey.json
+    volumes:
+      # Mount service account key (never bake it into the image)
+      - ./serviceAccountKey.json:/secrets/serviceAccountKey.json:ro
+      # Live reload: mount source files so changes don't need a rebuild
+      - ./api:/var/www/html/api
+      - ./css:/var/www/html/css
+      - ./js:/var/www/html/js
+      - ./index.html:/var/www/html/index.html
+      - ./analytics.html:/var/www/html/analytics.html
