@@ -28,7 +28,7 @@ fi
 gcloud config set project "$PROJECT_ID"
 echo "✓ gcloud project set to $PROJECT_ID"
 
-# ── Store Firebase secret (first deploy only) ─────────────────────────────────
+# ── Store Firebase secret ─────────────────────────────────────────────────────
 
 if ! gcloud secrets describe "$SECRET_NAME" --project="$PROJECT_ID" &>/dev/null; then
   echo "Creating Secret Manager secret: $SECRET_NAME"
@@ -39,6 +39,16 @@ if ! gcloud secrets describe "$SECRET_NAME" --project="$PROJECT_ID" &>/dev/null;
 else
   echo "✓ Secret $SECRET_NAME already exists"
 fi
+
+# Grant the Cloud Run service account access to the secret (idempotent)
+PROJECT_NUMBER=$(gcloud projects describe "$PROJECT_ID" --format="value(projectNumber)")
+CR_SA="${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"
+gcloud secrets add-iam-policy-binding "$SECRET_NAME" \
+  --project="$PROJECT_ID" \
+  --member="serviceAccount:${CR_SA}" \
+  --role="roles/secretmanager.secretAccessor" \
+  --quiet &>/dev/null
+echo "✓ Secret access granted to Cloud Run service account"
 
 # ── Build & push image ────────────────────────────────────────────────────────
 

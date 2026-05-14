@@ -1,20 +1,13 @@
 FROM php:8.3-apache
 
-# Install required PHP extensions
-# libonig-dev  → mbstring
-# libcurl4-openssl-dev → curl
-# openssl and json are already compiled into the base image
+# curl: required by firestore_rest.php (curl_init/curl_exec)
+# mbstring: string safety for UTF-8 label/name fields
+# openssl and json are compiled into the base image
 RUN apt-get update && apt-get install -y \
         libonig-dev \
         libcurl4-openssl-dev \
-        unzip \
     && docker-php-ext-install mbstring curl \
-    && pecl install grpc \
-    && docker-php-ext-enable grpc \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
-
-# Install Composer
-COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 # Enable Apache mod_rewrite
 RUN a2enmod rewrite
@@ -26,14 +19,7 @@ COPY docker/apache.conf /etc/apache2/sites-available/000-default.conf
 COPY docker/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 
-# Set working directory
 WORKDIR /var/www/html
-
-# Copy composer files first for better layer caching
-COPY composer.json composer.lock ./
-
-# Install PHP dependencies (no dev, no interaction)
-RUN composer install --no-dev --no-interaction --optimize-autoloader --ignore-platform-req=ext-grpc
 
 # Copy application files
 COPY api/       ./api/
