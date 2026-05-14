@@ -116,6 +116,7 @@
   .tm-form-row textarea:focus { border-color: var(--ink); }
   .tm-form-row textarea { resize: vertical; min-height: 68px; }
   .tm-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .tm-date-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
    
   /* owner chips */
   .tm-owner-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }

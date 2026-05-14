@@ -14,12 +14,8 @@ $id     = $_GET['id'] ?? null;
 if ($method === 'PUT') {
     if (!$id) json_out(['error' => 'Subtask ID required'], 400);
 
-    // Find the subtask via collectionGroup so we don't need to know the task_id
-    $hits = $firestore->collectionGroup('subtasks')
-        ->where('__name__', '=', $firestore->document('tasks/_/subtasks/' . $id)) // fallback below
-        ->limit(1)->documents();
-
-    // collectionGroup by doc ID requires knowing the full path; use task_id from input if provided
+    // task_id is required because subtask docs live at tasks/{taskId}/subtasks/{id}
+    // and the REST wrapper cannot resolve a subtask by doc-id alone.
     $taskId = $input['task_id'] ?? null;
     if (!$taskId) json_out(['error' => 'task_id required for subtask update'], 400);
 
@@ -40,27 +36,27 @@ if ($method === 'PUT') {
 
     $allowed = ['is_done', 'sort_order', 'label', 'start_date', 'due_date', 'milestone', 'depends_on'];
     $updates = [['path' => 'updated_at', 'value' => fs_server_time()]];
-    $ownerCode = strtoupper($_SESSION['owner_code'] ?? '');
+    // Use explicitly supplied assignee (e.g. admin ticking on behalf of an owner),
+    // validated against the task's assignee list. Fall back to session owner_code.
+    $suppliedCode = !empty($input['assignee']) ? strtoupper(trim($input['assignee'])) : null;
+    if ($suppliedCode && !in_array($suppliedCode, $taskAssignees)) {
+        json_out(['error' => 'Assignee not on this task'], 400);
+    }
+    $ownerCode = $suppliedCode ?? strtoupper($_SESSION['owner_code'] ?? '');
 
     foreach ($allowed as $f) {
         if (!array_key_exists($f, $input)) continue;
         if ($f === 'is_done') {
             $isDone = (bool)$input['is_done'];
-            // Write into the per-user completion map
-            $updates[] = ['path' => "completion.$ownerCode", 'value' => $isDone];
-            // Global is_done = true only when all subtask-specific assignees have completed
-            $currentCompletion = array_merge($sub['completion'] ?? [], [$ownerCode => $isDone]);
-            $subAssignees = !empty($sub['completion']) ? array_keys($sub['completion']) : $taskAssignees;
-            $allDone = !empty($subAssignees) && count(array_filter(
-                array_map(fn($c) => $currentCompletion[$c] ?? false, $subAssignees)
-            )) === count($subAssignees);
-            $updates[] = ['path' => 'is_done', 'value' => $allDone];
+            $updates[] = ['path' => 'is_done',     'value' => $isDone];
+            $updates[] = ['path' => 'completedBy', 'value' => $isDone ? $ownerCode : null];
+            $updates[] = ['path' => 'completedAt', 'value' => $isDone ? fs_server_time() : null];
         } elseif ($f === 'milestone') {
             $updates[] = ['path' => 'milestone', 'value' => (bool)$input['milestone']];
         } elseif ($f === 'depends_on') {
             $val = $input['depends_on'];
             if (is_string($val)) $val = json_decode($val, true) ?? [];
-            $updates[] = ['path' => 'depends_on', 'value' => is_array($val) ? array_map('intval', $val) : []];
+            $updates[] = ['path' => 'depends_on', 'value' => is_array($val) ? array_values(array_map('strval', $val)) : []];
         } elseif ($f === 'start_date' || $f === 'due_date') {
             $updates[] = ['path' => $f, 'value' => $input[$f] ? fs_date($input[$f]) : null];
         } else {
@@ -68,23 +64,22 @@ if ($method === 'PUT') {
         }
     }
 
-    // Legacy toggle (no field in input): toggle current user's completion
+    // Legacy toggle (no field in input): toggle shared completion state
     if (count($updates) === 1 && !array_key_exists('is_done', $input)) {
-        $ownerCode = strtoupper($_SESSION['owner_code'] ?? '');
-        $curVal    = (bool)(($sub['completion'] ?? [])[$ownerCode] ?? ($sub['is_done'] ?? false));
-        $newVal    = !$curVal;
-        $currentCompletion = array_merge($sub['completion'] ?? [], [$ownerCode => $newVal]);
-        $subAssignees = !empty($sub['completion']) ? array_keys($sub['completion']) : $taskAssignees;
-        $allDone = !empty($subAssignees) && count(array_filter(
-            array_map(fn($c) => $currentCompletion[$c] ?? false, $subAssignees)
-        )) === count($subAssignees);
+        $newVal = !(bool)($sub['is_done'] ?? false);
         $subRef->update([
-            ['path' => "completion.$ownerCode", 'value' => $newVal],
-            ['path' => 'is_done', 'value' => $allDone],
-            ['path' => 'updated_at', 'value' => fs_server_time()],
+            ['path' => 'is_done',     'value' => $newVal],
+            ['path' => 'completedBy', 'value' => $newVal ? $ownerCode : null],
+            ['path' => 'completedAt', 'value' => $newVal ? fs_server_time() : null],
+            ['path' => 'updated_at',  'value' => fs_server_time()],
         ]);
         _recalc_sub_counts($taskId);
-        json_out(['success' => true, 'is_done' => $newVal]);
+        json_out([
+            'success'   => true,
+            'is_done'   => $newVal,
+            'user_done' => $newVal,
+            'all_done'  => $newVal,
+        ]);
     }
 
     $subRef->update($updates);
@@ -92,11 +87,13 @@ if ($method === 'PUT') {
     // Recalculate sub_done on parent task
     if (array_key_exists('is_done', $input)) _recalc_sub_counts($taskId);
 
-    $ownerCode = strtoupper($_SESSION['owner_code'] ?? '');
-    $is_done = array_key_exists('is_done', $input)
-        ? (bool)$input['is_done']
-        : (bool)(($sub['completion'] ?? [])[$ownerCode] ?? ($sub['is_done'] ?? false));
-    json_out(['success' => true, 'is_done' => $is_done]);
+    $isDoneVal = isset($isDone) ? $isDone : (bool)($sub['is_done'] ?? false);
+    json_out([
+        'success'   => true,
+        'is_done'   => $isDoneVal,
+        'user_done' => $isDoneVal,
+        'all_done'  => $isDoneVal,
+    ]);
 }
 
 // ── POST — add subtask ────────────────────────────────────────────────────────
@@ -122,36 +119,20 @@ if ($method === 'POST') {
     $newRef = $firestore->collection('tasks')->document((string)$taskId)
         ->collection('subtasks')->newDocument();
 
-    // Build per-user completion map initialized to false for each assignee
     $privateOwner = isset($input['private_owner']) ? strtoupper(trim($input['private_owner'])) : null;
-    $taskSnapPost = $firestore->collection('tasks')->document((string)$taskId)->snapshot();
-    $taskAssigneesPost = $taskSnapPost->exists()
-        ? ($taskSnapPost->data()['assignees'] ?? [$taskSnapPost->data()['owner'] ?? ''])
-        : [];
-    // Use per-subtask assignees if provided, otherwise fall back to all task assignees
-    $assignedTo = null;
-    if (!empty($input['assigned_to']) && is_array($input['assigned_to'])) {
-        $assignedTo = array_values(array_filter(array_map('strtoupper', $input['assigned_to'])));
-    }
-    if ($assignedTo) {
-        $completionMap = array_fill_keys($assignedTo, false);
-    } elseif ($privateOwner) {
-        $completionMap = [$privateOwner => false];
-    } else {
-        $completionMap = array_fill_keys($taskAssigneesPost, false);
-    }
 
     $newRef->set([
         'task_id'       => (string)$taskId,
         'label'         => $label,
         'is_done'       => false,
-        'completion'    => $completionMap,
+        'completedBy'   => null,
+        'completedAt'   => null,
         'private_owner' => $privateOwner ?: null,
         'sort_order'    => $order,
         'start_date'    => $startDate ? fs_date($startDate) : null,
         'due_date'      => $dueDate   ? fs_date($dueDate)   : null,
         'milestone'     => (bool)($input['milestone'] ?? false),
-        'depends_on'    => is_array($depRaw) ? array_map('intval', $depRaw) : [],
+        'depends_on'    => is_array($depRaw) ? array_values(array_map('strval', $depRaw)) : [],
         'updated_at'    => fs_server_time(),
     ]);
 
@@ -194,15 +175,16 @@ function _recalc_sub_counts($taskId): void {
         if ($privateOwner) {
             // Private subtask: counts only toward that user's totals
             if (isset($userDone[$privateOwner])) {
-                if ($data['completion'][$privateOwner] ?? false) $userDone[$privateOwner]++;
+                if ($data['is_done'] ?? false) $userDone[$privateOwner]++;
             }
             continue;
         }
         $total++;
-        if ($data['is_done'] ?? false) $globalDone++;
-        $completion = $data['completion'] ?? [];
-        foreach ($assignees as $oc) {
-            if ($completion[$oc] ?? false) $userDone[$oc]++;
+        if ($data['is_done'] ?? false) {
+            $globalDone++;
+            foreach ($assignees as $oc) {
+                $userDone[$oc]++;  // shared: all assignees get credit
+            }
         }
     }
 

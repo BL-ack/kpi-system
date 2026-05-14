@@ -9,6 +9,29 @@ async function openGanttChart(taskId) {
   const task = await r.json();
   const subtasks = (task.subtasks || []).filter(s => s.start_date || s.due_date);
 
+  // Resolve owner_codes → user objects for ownership display
+  try {
+    const usersR = await fetch(GANTT_API + 'users.php');
+    const usersD = await usersR.json();
+    const byCode = {};
+    (usersD.owners || []).forEach(u => {
+      byCode[u.owner_code] = { uid: u.owner_code, displayName: u.name, initials: u.owner_code, photoURL: null };
+    });
+
+    // Each subtask's completion map keys = assigned owner_codes; resolve all to user objects
+    subtasks.forEach(s => {
+      const codes = Object.keys(s.completion || {});
+      s.assignedTo = codes.map(code => byCode[code] || { uid: code, displayName: code, initials: code, photoURL: null });
+    });
+
+    // Build task.members array and resolve task.owner to a user object
+    task.members = (task.assignees || []).map(code => byCode[code] || { uid: code, displayName: code, initials: code, photoURL: null });
+    const ownerCode = typeof task.owner === 'string' ? task.owner : null;
+    task.owner = ownerCode ? (byCode[ownerCode] || { uid: ownerCode, displayName: ownerCode, initials: ownerCode, photoURL: null }) : null;
+  } catch (e) {
+    console.warn('[Gantt] Failed to resolve owners:', e);
+  }
+
   const win = window.open('', '_blank');
   if (!win) { alert('Please allow popups to view the Gantt chart.'); return; }
 
@@ -34,7 +57,8 @@ function buildGanttHTML(task, subtasks) {
     if (!raw) return [];
     try {
       const p = typeof raw === 'string' ? JSON.parse(raw) : raw;
-      return Array.isArray(p) ? p.map(Number) : [Number(p)];
+      const arr = Array.isArray(p) ? p : [p];
+      return arr.map(String).filter(v => v && v !== 'null' && v !== 'undefined' && v !== '0' && v !== 'NaN');
     } catch { return []; }
   }
 
@@ -99,6 +123,17 @@ function buildGanttHTML(task, subtasks) {
 
   const genDate = new Date().toLocaleDateString('en-MY',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
 
+  // ── Ownership helpers ──────────────────────────────────────────────────
+  const MEMBER_COLORS_DEF = ['#6c8fff','#22d3a0','#f59e0b','#f87171','#a78bfa'];
+  const taskMembers = task.members || [];
+  const isSharedTask = taskMembers.length > 1;
+  const memberColorMapDef = {};
+  taskMembers.forEach((m, i) => { memberColorMapDef[m.uid] = MEMBER_COLORS_DEF[i % MEMBER_COLORS_DEF.length]; });
+  function getInitials(person) {
+    if (!person) return '?';
+    return ((person.initials || (person.displayName || '?').split(' ').map(w => w[0]).join('')).slice(0, 2)).toUpperCase();
+  }
+
   // ── Serialize row data for JS ──────────────────────────────────────────
   const rowsData = rows.map(r => ({
     id: r.id,
@@ -115,6 +150,8 @@ function buildGanttHTML(task, subtasks) {
     startFull: r.start ? r.start.toISOString().split('T')[0] : '',
     endFull: r.end ? r.end.toISOString().split('T')[0] : '',
     isOdd: r.rowIdx % 2 === 1,
+    status: r.status || '',
+    assignedTo: r.assignedTo || null,
   }));
 
   const headerDaysData = headerDays.map(h => ({
@@ -142,6 +179,8 @@ function buildGanttHTML(task, subtasks) {
     requested_by: task.requested_by || '',
     due_date: task.due_date ? new Date(task.due_date).toLocaleDateString('en-MY',{day:'numeric',month:'short',year:'numeric'}) : '',
     totalSubs, doneSubs, overdueSubs, pct, genDate,
+    owner: task.owner || null,
+    members: taskMembers,
   };
 
   return `<!DOCTYPE html>
@@ -272,6 +311,8 @@ body {
   border-right: 1px solid var(--border);
   display: flex; align-items: flex-end;
   background: var(--bg);
+  position: sticky; left: 0; z-index: 5;
+  box-shadow: 3px 0 8px -2px rgba(0,0,0,.45);
 }
 
 .gantt-header-dates { flex:1; overflow:hidden; }
@@ -317,6 +358,8 @@ body {
   padding: 8px 14px;
   border-right: 1px solid var(--border);
   background: var(--bg);
+  position: sticky; left: 0; z-index: 3;
+  box-shadow: 3px 0 8px -2px rgba(0,0,0,.45);
 }
 
 .row-num  { font-family:'DM Mono',monospace; font-size:10px; color:var(--muted); min-width:16px; text-align:right; padding-top:2px; }
@@ -359,7 +402,7 @@ body {
 .gantt-bar {
   position:absolute;
   top:50%; transform:translateY(-50%);
-  height:26px;
+  height:26px; min-width:4px;
   border-radius:5px;
   display:flex; align-items:center;
   padding:0 8px; gap:5px;
@@ -375,8 +418,48 @@ body {
 .bar-overdue { background:linear-gradient(90deg,rgba(248,113,113,.85),rgba(239,68,68,.7));   border:1px solid rgba(248,113,113,.6); }
 .bar-milestone { border-radius:3px; background:linear-gradient(90deg,rgba(245,158,11,.88),rgba(251,191,36,.75)) !important; border-color:rgba(245,158,11,.7) !important; }
 
-.bar-label { font-size:11px; font-weight:600; color:rgba(255,255,255,.92); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1; }
 .bar-icon  { font-size:11px; flex-shrink:0; }
+
+/* ── RESIZE HANDLE ─────────────────────────────────── */
+.gantt-resize-handle {
+  width:6px; flex-shrink:0; cursor:col-resize;
+  background:var(--border); user-select:none;
+  transition:background .12s; z-index:5;
+}
+.gantt-resize-handle:hover,.gantt-resize-handle.dragging { background:var(--accent); }
+
+/* ── TOOLTIP ──────────────────────────────────────── */
+#gtip {
+  display:none; position:fixed;
+  background:rgba(15,17,23,.97); border:1px solid var(--border);
+  border-radius:8px; padding:10px 14px;
+  font-size:12px; color:var(--text);
+  pointer-events:none; z-index:9999;
+  max-width:260px; line-height:1.7;
+  box-shadow:0 4px 20px rgba(0,0,0,.5);
+}
+#gtip strong { color:var(--ink); font-size:13px; display:block; margin-bottom:4px; }
+
+/* ── OWNER DISPLAY ────────────────────────────────── */
+.owner-display { display:flex; align-items:center; gap:10px; flex-shrink:0; }
+.owner-avatar  { width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:700; color:#fff; flex-shrink:0; }
+.owner-info    { display:flex; flex-direction:column; gap:1px; }
+.owner-name    { font-size:13px; font-weight:600; color:var(--ink); }
+.owner-label   { font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; }
+
+/* ── MEMBER LEGEND (topbar) ───────────────────────── */
+.member-legend-wrap  { display:flex; align-items:center; gap:12px; flex-shrink:0; }
+.member-legend-title { font-size:10px; text-transform:uppercase; letter-spacing:.07em; color:var(--muted); }
+.member-legend-items { display:flex; gap:10px; flex-wrap:wrap; }
+.member-legend-item  { display:flex; align-items:center; gap:5px; }
+.member-dot          { width:10px; height:10px; border-radius:50%; flex-shrink:0; }
+.member-legend-item .member-name { font-size:12px; color:var(--text); }
+
+/* ── ROW AVATAR ───────────────────────────────────── */
+.row-avatar-group { display:flex; align-items:center; flex-shrink:0; }
+.row-avatar       { width:20px; height:20px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:9px; font-weight:700; color:#fff; flex-shrink:0; }
+.row-avatar-group .row-avatar + .row-avatar { margin-left:-5px; border:2px solid var(--bg); }
+.row-avatar-empty { background:transparent !important; border:1.5px dashed var(--muted); color:var(--muted); }
 
 /* ── NO SUBS ───────────────────────────────────────── */
 .no-subs { padding:60px 28px; text-align:center; color:var(--muted); }
@@ -452,6 +535,21 @@ body {
       ${task.due_date     ? `<span class="chip">Due: ${new Date(task.due_date).toLocaleDateString('en-MY',{day:'numeric',month:'short',year:'numeric'})}</span>` : ''}
     </div>
   </div>
+  ${!isSharedTask && task.owner ? `
+  <div class="owner-display">
+    <span class="owner-avatar" style="background:${MEMBER_COLORS_DEF[0]}">${escHtml(getInitials(task.owner))}</span>
+    <div class="owner-info">
+      <span class="owner-name">${escHtml(task.owner.displayName || '')}</span>
+      <span class="owner-label">Task Owner</span>
+    </div>
+  </div>` : ''}
+  ${isSharedTask && taskMembers.length > 0 ? `
+  <div class="member-legend-wrap">
+    <div class="member-legend-title">Team</div>
+    <div class="member-legend-items">
+      ${taskMembers.map((m, i) => `<div class="member-legend-item"><span class="member-dot" style="background:${MEMBER_COLORS_DEF[i % MEMBER_COLORS_DEF.length]}"></span><span class="member-name">${escHtml(m.displayName || '')}</span></div>`).join('')}
+    </div>
+  </div>` : ''}
 </div>
 
 <!-- STATS -->
@@ -496,7 +594,7 @@ ${rows.length > 0 ? `
 </div><!-- /#full-capture -->
 
 <!-- ACTION BUTTONS (outside capture so they don't appear in PNG) -->
-<div style="position:fixed;top:16px;right:20px;display:flex;gap:8px;align-items:center;z-index:100;">
+<div style="position:fixed;top:60px;right:20px;display:flex;gap:8px;align-items:center;z-index:100;">
   <div class="zoom-controls">
     <button class="zoom-btn" onclick="adjustZoom(-0.1)" title="Zoom out">−</button>
     <span class="zoom-label" id="zoom-label">100%</span>
@@ -519,6 +617,9 @@ ${rows.length > 0 ? `
   </button>
 </div>
 
+<!-- TOOLTIP -->
+<div id="gtip"></div>
+
 <!-- ZOOM TOAST -->
 <div class="zoom-toast" id="zoom-toast"></div>
 
@@ -535,12 +636,29 @@ const HEADER_DAYS     = ${JSON.stringify(headerDaysData)};
 const MONTH_SPANS     = ${JSON.stringify(monthSpansData)};
 const TOTAL_DAYS      = ${totalDays};
 const TODAY_OFFSET    = ${todayOffset};
-const LABEL_W         = ${LABEL_W};
+let labelW = parseInt(localStorage.getItem('gantt_list_width') || ${LABEL_W});
 const ROW_H           = ${ROW_H};
 const TASK_META       = ${JSON.stringify(taskMeta)};
 
 let colW = ${COL_W_DEFAULT};
 let zoomLevel = 1.0;
+
+const isSharedTask = Array.isArray(TASK_META.members) && TASK_META.members.length > 1;
+const MEMBER_COLORS = ['#6c8fff','#22d3a0','#f59e0b','#f87171','#a78bfa'];
+const memberColorMap = {};
+(TASK_META.members || []).forEach((m, i) => { memberColorMap[m.uid] = MEMBER_COLORS[i % MEMBER_COLORS.length]; });
+
+function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function avatarHtml(owners) {
+  if (!Array.isArray(owners) || owners.length === 0)
+    return '<span class="row-avatar row-avatar-empty" title="Unassigned">?</span>';
+  const avatars = owners.map((person, idx) => {
+    const init = ((person.initials || (person.displayName||'?').split(' ').map(w=>w[0]).join('')).slice(0,2)).toUpperCase();
+    const color = memberColorMap[person.uid] || '#6b7196';
+    return \`<span class="row-avatar" title="\${esc(person.displayName||'')}" style="background:\${color};z-index:\${owners.length-idx}">\${esc(init)}</span>\`;
+  });
+  return \`<span class="row-avatar-group">\${avatars.join('')}</span>\`;
+}
 
 // ── RENDER ──────────────────────────────────────────────────────────────
 function renderGantt() {
@@ -580,23 +698,25 @@ function renderGantt() {
 
     const depsLabel = r.deps.length
       ? r.deps.map(depId => {
-          const dep = ROWS_DATA.find(x => Number(x.id) === depId);
-          return dep ? dep.label : String(depId);
-        }).join(', ')
+          const dep = ROWS_DATA.find(x => String(x.id) === String(depId));
+          return dep ? dep.label : '';
+        }).filter(Boolean).join(', ')
       : '';
 
+    const firstOwner = !r.isMilestone && isSharedTask && Array.isArray(r.assignedTo) && r.assignedTo.length > 0 ? r.assignedTo[0] : null;
+    const memberColor = firstOwner ? memberColorMap[firstOwner.uid] : null;
+    const barStyleExtra = memberColor ? \`;background:\${memberColor};border-color:\${memberColor}88\` : '';
     const barHtml = (barLeft !== null && barWidth !== null) ? \`
-      <div class="\${barClass}" style="left:\${barLeft}px;width:\${barWidth}px"
-           title="\${r.label}\${r.startStr?' | Start: '+r.startStr:''}\${r.endStr?' | Due: '+r.endStr:''}\${r.isMilestone?' 🏁':''}">
-        <span class="bar-label">\${r.label}</span>
+      <div class="\${barClass}" style="left:\${barLeft}px;width:\${barWidth}px\${barStyleExtra}" data-row-id="\${r.id}">
         \${r.isMilestone ? '<span class="bar-icon">🏁</span>' : ''}
         \${r.isDone      ? '<span class="bar-icon">✓</span>'  : ''}
       </div>\` : '';
 
     return \`
     <div class="gantt-row\${r.isOdd?' gantt-row-odd':''}" style="height:\${ROW_H}px">
-      <div class="gantt-label-cell" style="width:\${LABEL_W}px;min-width:\${LABEL_W}px">
+      <div class="gantt-label-cell" style="width:\${labelW}px;min-width:\${labelW}px">
         <span class="row-num">\${i+1}</span>
+        \${isSharedTask ? avatarHtml(r.assignedTo) : ''}
         <div class="row-info">
           <span class="row-name\${r.isDone?' row-done':''}">\${r.label}</span>
           <div class="row-meta">
@@ -620,7 +740,8 @@ function renderGantt() {
 
   container.innerHTML = \`
     <div class="gantt-header-wrap">
-      <div class="gantt-header-label" style="width:\${LABEL_W}px;min-width:\${LABEL_W}px">Sub-task</div>
+      <div class="gantt-header-label" style="width:\${labelW}px;min-width:\${labelW}px">Sub-task</div>
+      <div class="gantt-resize-handle" id="gantt-resize-handle"></div>
       <div class="gantt-header-dates">
         <div class="months-row">\${monthHtml}</div>
         <div class="days-row">\${dayHtml}</div>
@@ -639,6 +760,77 @@ function renderGantt() {
 }
 
 renderGantt();
+initDragHandle();
+initTooltip();
+
+// ── DRAG HANDLE (resize label panel) ────────────────────────────────────
+let isDragging = false, dragStartX = 0, dragStartW = 0;
+
+function onDragMove(e) {
+  if (!isDragging) return;
+  const dx = (e.touches ? e.touches[0].clientX : e.clientX) - dragStartX;
+  const cont = document.getElementById('gantt-capture');
+  const maxW = cont ? cont.clientWidth * 0.5 : 600;
+  labelW = Math.min(Math.max(dragStartW + dx, 150), maxW);
+  document.querySelectorAll('.gantt-label-cell, .gantt-header-label').forEach(el => {
+    el.style.width = labelW + 'px'; el.style.minWidth = labelW + 'px';
+  });
+  if (e.cancelable) e.preventDefault();
+}
+function onDragEnd() {
+  isDragging = false;
+  document.body.style.cursor = '';
+  const h = document.getElementById('gantt-resize-handle');
+  if (h) h.classList.remove('dragging');
+  localStorage.setItem('gantt_list_width', Math.round(labelW));
+  document.removeEventListener('mousemove', onDragMove);
+  document.removeEventListener('mouseup', onDragEnd);
+  document.removeEventListener('touchmove', onDragMove);
+  document.removeEventListener('touchend', onDragEnd);
+}
+function initDragHandle() {
+  const h = document.getElementById('gantt-resize-handle');
+  if (!h) return;
+  h.onmousedown = e => {
+    isDragging = true; dragStartX = e.clientX; dragStartW = labelW;
+    h.classList.add('dragging'); document.body.style.cursor = 'col-resize';
+    document.addEventListener('mousemove', onDragMove);
+    document.addEventListener('mouseup', onDragEnd);
+    e.preventDefault();
+  };
+  h.ontouchstart = e => {
+    isDragging = true; dragStartX = e.touches[0].clientX; dragStartW = labelW;
+    h.classList.add('dragging');
+    document.addEventListener('touchmove', onDragMove, { passive: false });
+    document.addEventListener('touchend', onDragEnd);
+    e.preventDefault();
+  };
+}
+
+// ── TOOLTIP ─────────────────────────────────────────────────────────────
+function initTooltip() {
+  const tip = document.getElementById('gtip');
+  const capture = document.getElementById('gantt-capture');
+  if (!tip || !capture) return;
+  capture.addEventListener('mouseover', e => {
+    const bar = e.target.closest('.gantt-bar[data-row-id]');
+    if (!bar) { tip.style.display = 'none'; return; }
+    const r = ROWS_DATA.find(x => String(x.id) === bar.dataset.rowId);
+    if (!r) { tip.style.display = 'none'; return; }
+    const statusStr = r.isDone ? 'Done' : r.isOverdue ? 'Overdue' : r.isMilestone ? 'Milestone' : 'Active';
+    const ownerLine = isSharedTask && Array.isArray(r.assignedTo) && r.assignedTo.length > 0
+      ? \`<div>Owner: \${r.assignedTo.map(o => esc(o.displayName||'')).join(', ')}</div>\` : '';
+    tip.innerHTML = \`<strong>\${esc(r.label)}</strong><div>Start: \${r.startFull||'—'}</div><div>Due: \${r.endFull||'—'}</div>\${ownerLine}<div>Status: \${statusStr}</div>\`;
+    tip.style.display = 'block';
+  });
+  capture.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+  document.addEventListener('mousemove', e => {
+    if (tip.style.display !== 'block') return;
+    const x = e.clientX + 14, y = e.clientY - 8;
+    tip.style.left = (x + tip.offsetWidth > window.innerWidth ? e.clientX - tip.offsetWidth - 10 : x) + 'px';
+    tip.style.top  = (y + tip.offsetHeight > window.innerHeight ? e.clientY - tip.offsetHeight - 10 : y) + 'px';
+  });
+}
 
 // ── ZOOM ────────────────────────────────────────────────────────────────
 const MIN_ZOOM = 0.4;
@@ -649,6 +841,7 @@ function applyZoom(level) {
   zoomLevel = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, level));
   colW = Math.round(${COL_W_DEFAULT} * zoomLevel);
   renderGantt();
+  initDragHandle();
   document.getElementById('zoom-label').textContent = Math.round(zoomLevel * 100) + '%';
   showZoomToast(Math.round(zoomLevel * 100) + '%');
 }
@@ -718,7 +911,7 @@ async function exportPNG() {
 
     // ── Layout constants ───────────────────────────────────────────────
     const DPR      = 2;           // retina
-    const LW       = LABEL_W;     // label column width  (300)
+    const LW       = labelW;       // label column width (current, may be resized)
     const CW       = colW;        // day column width (current zoom)
     const RH       = ROW_H;       // row height       (80)
     const MON_H    = 24;          // month header row
@@ -894,21 +1087,36 @@ async function exportPNG() {
       // Row number
       txt(String(i+1), GX+20, ry+RH/2, P.muted, 10, false, 'right');
 
+      // Owner avatars (shared tasks) — overlapping circles, up to 3
+      const pngAvatarX = GX + 36;
+      const pngOwners = isSharedTask && Array.isArray(r.assignedTo) ? r.assignedTo.slice(0, 3) : [];
+      pngOwners.forEach((av, idx) => {
+        const ax = pngAvatarX + idx * 12;
+        const avColor = memberColorMap[av.uid] || P.muted;
+        const initials = ((av.initials || (av.displayName||'?').split(' ').map(w=>w[0]).join('')).slice(0,2)).toUpperCase();
+        // White border to separate overlapping circles
+        ctx.beginPath(); ctx.arc(ax, ry+RH/2, 11, 0, Math.PI*2); ctx.fillStyle = P.bg; ctx.fill();
+        ctx.beginPath(); ctx.arc(ax, ry+RH/2, 10, 0, Math.PI*2); ctx.fillStyle = avColor; ctx.fill();
+        txt(initials, ax, ry+RH/2, '#fff', 8, true, 'center', 'middle');
+      });
+
+      const nameX = pngOwners.length > 0 ? GX + 28 + 10 + pngOwners.length * 14 : GX + 28;
+
       // Task name
       ctx.save();
-      ctx.beginPath(); ctx.rect(GX+28, ry+8, LW-42, 20); ctx.clip();
+      ctx.beginPath(); ctx.rect(nameX, ry+8, LW-(nameX-GX)-14, 20); ctx.clip();
       ctx.fillStyle = r.isDone ? P.muted : P.ink;
       ctx.font = '500 13px Calibri,Arial,sans-serif';
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       if (r.isDone) {
-        const tw2 = Math.min(ctx.measureText(r.label).width, LW-44);
-        ctx.fillRect(GX+28, ry+14, tw2, 1); // strikethrough
+        const tw2 = Math.min(ctx.measureText(r.label).width, LW-(nameX-GX)-16);
+        ctx.fillRect(nameX, ry+14, tw2, 1); // strikethrough
       }
-      ctx.fillText(r.label, GX+28, ry+18);
+      ctx.fillText(r.label, nameX, ry+18);
       ctx.restore();
 
       // Meta pills
-      let pillX = GX+28;
+      let pillX = nameX;
       const pillY = ry + 38;
       const pills = [
         r.startStr   && ['▶ '+r.startStr,   'rgba(108,143,255,0.15)', '#8faeff'],
@@ -936,24 +1144,29 @@ async function exportPNG() {
 
         const grad2 = ctx.createLinearGradient(bx, 0, bx+bw, 0);
         let c1, c2;
-        if      (r.isMilestone) { c1='rgba(245,158,11,0.9)';  c2='rgba(251,191,36,0.75)'; }
-        else if (r.isDone)      { c1='rgba(34,211,160,0.6)';  c2='rgba(34,211,160,0.4)';  }
-        else if (r.isOverdue)   { c1='rgba(248,113,113,0.9)'; c2='rgba(239,68,68,0.75)';  }
-        else                    { c1='rgba(108,143,255,0.9)'; c2='rgba(139,92,246,0.8)';  }
+        const firstPngOwner = !r.isMilestone && isSharedTask && Array.isArray(r.assignedTo) && r.assignedTo.length > 0 ? r.assignedTo[0] : null;
+        const pngMemberColor = firstPngOwner ? memberColorMap[firstPngOwner.uid] : null;
+        if      (pngMemberColor)  { c1 = pngMemberColor; c2 = pngMemberColor; }
+        else if (r.isMilestone)   { c1='rgba(245,158,11,0.9)';  c2='rgba(251,191,36,0.75)'; }
+        else if (r.isDone)        { c1='rgba(34,211,160,0.6)';  c2='rgba(34,211,160,0.4)';  }
+        else if (r.isOverdue)     { c1='rgba(248,113,113,0.9)'; c2='rgba(239,68,68,0.75)';  }
+        else                      { c1='rgba(108,143,255,0.9)'; c2='rgba(139,92,246,0.8)';  }
         grad2.addColorStop(0, c1); grad2.addColorStop(1, c2);
 
-        const borderColor = r.isMilestone ? 'rgba(245,158,11,0.7)'
-                          : r.isDone      ? 'rgba(34,211,160,0.4)'
-                          : r.isOverdue   ? 'rgba(248,113,113,0.6)'
-                          :                 'rgba(108,143,255,0.65)';
+        const borderColor = pngMemberColor ? pngMemberColor
+                          : r.isMilestone  ? 'rgba(245,158,11,0.7)'
+                          : r.isDone       ? 'rgba(34,211,160,0.4)'
+                          : r.isOverdue    ? 'rgba(248,113,113,0.6)'
+                          :                  'rgba(108,143,255,0.65)';
 
         roundRect(bx, by, bw, bh, 5, grad2, borderColor, 1);
 
-        // Bar label
-        clip(() => {
-          txt(r.label + (r.isMilestone?' 🏁':'') + (r.isDone?' ✓':''),
-              bx+8, ry+RH/2, 'rgba(255,255,255,0.92)', 11, true);
-        }, bx+2, by, bw-4, bh);
+        // Milestone / done icons only — no title label
+        if (r.isMilestone || r.isDone) {
+          const icon = r.isMilestone ? '🏁' : '✓';
+          clip(() => txt(icon, bx+8, ry+RH/2, 'rgba(255,255,255,0.92)', 12, true),
+               bx+2, by, bw-4, bh);
+        }
       }
     });
 
@@ -1283,9 +1496,9 @@ function exportXLSX() {
         // Deps label
         const depsLabel = row.deps.length
           ? row.deps.map(depId => {
-              const dep = ROWS_DATA.find(x => Number(x.id) === depId);
-              return dep ? dep.label : String(depId);
-            }).join(', ')
+              const dep = ROWS_DATA.find(x => String(x.id) === String(depId));
+              return dep ? dep.label : '';
+            }).filter(Boolean).join(', ')
           : '';
 
         // ── Left info columns ─────────────────────────────────────────

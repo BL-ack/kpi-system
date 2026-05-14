@@ -15,6 +15,9 @@
 <script src="js/theme.js"></script>
 <script src="js/export.js"></script>
 <script src="js/utils.js"></script>
+<script src="js/constants.js"></script>
+<script src="js/date.utils.js"></script>
+<script src="js/task.utils.js"></script>
 </head>
 <body>
 
@@ -164,7 +167,6 @@
           <button class="month-nav-btn" id="mv-prev">← Prev</button>
           <span class="month-nav-label" id="mv-label">—</span>
           <button class="month-nav-btn" id="mv-next">Next →</button>
-          <button class="nav-tab" data-view="trash">Trash</button>
         </div>
       </div>
       <div id="month-content"></div>
@@ -261,9 +263,15 @@
               </select>
             </div>
           </div>
-          <div class="tm-form-row">
-            <label>Due date (optional)</label>
-            <input type="date" id="tm-due">
+          <div class="tm-form-row tm-date-row">
+            <div>
+              <label>Start date (optional)</label>
+              <input type="date" id="tm-start">
+            </div>
+            <div>
+              <label>Due date (optional)</label>
+              <input type="date" id="tm-due">
+            </div>
           </div>
         </div>
       </div>
@@ -493,42 +501,13 @@ function changeMonthFilter() {
     selectedYear = y;
     selectedMonth = m;
   }
-
-  // Refresh KPI + tasks + charts
-  refreshAllWithMonthFilter();
 }
 
 function getTasksForCurrentFilter() {
   const now = new Date();
   const viewYear  = selectedYear ?? now.getFullYear();
   const viewMonth = selectedMonth ?? now.getMonth();
-  return allTasks.filter(t => taskVisibleInMonth(t, viewYear, viewMonth));
-}
-
-function taskVisibleInMonth(t, viewYear, viewMonth) {
-  const viewStart = new Date(viewYear, viewMonth, 1);
-
-  let createdDate = null;
-  if (t.created_at) {
-    const d = new Date(t.created_at);
-    if (!isNaN(d)) createdDate = new Date(d.getFullYear(), d.getMonth(), 1);
-  }
-
-  let dueDate = null;
-  if (t.due_date) {
-    const d = new Date(t.due_date);
-    if (!isNaN(d)) dueDate = new Date(d.getFullYear(), d.getMonth(), 1);
-  }
-
-  if (!createdDate) return false;
-
-  const taskEnd     = dueDate ?? createdDate;
-  const viewEnd     = new Date(viewYear, viewMonth + 1, 0);
-  const spans       = createdDate <= viewStart && taskEnd >= viewStart;
-  const createdHere = createdDate >= viewStart && createdDate <= viewEnd;
-  const isRollover  = taskEnd < viewStart && (t.status === 'todo' || t.status === 'inprog');
-
-  return spans || createdHere || isRollover;
+  return allTasks.filter(t => isTaskVisibleInMonth(t, viewYear, viewMonth));
 }
 
 // ── FILTERS ─────────────────────────────────────────────────────────────────
@@ -676,7 +655,7 @@ function renderOwnerChart(ownerCode) {
   const tasks = allTasks.filter(t => {
   if (t.owner !== ownerCode) return false;
   const now = new Date();
-  return taskVisibleInMonth(t, selectedYear ?? now.getFullYear(), selectedMonth ?? now.getMonth());
+  return isTaskVisibleInMonth(t, selectedYear ?? now.getFullYear(), selectedMonth ?? now.getMonth());
   });
 
 
@@ -743,39 +722,7 @@ function filteredTasks(owner) {
     const viewYear  = selectedYear  ?? now.getFullYear();
     const viewMonth = selectedMonth ?? now.getMonth();
 
-    // Build a Date for the first day of the viewed month
-    const viewStart = new Date(viewYear, viewMonth, 1);
-    const viewEnd   = new Date(viewYear, viewMonth + 1, 0); // last day of viewed month
-
-    // Get the task's "anchor" date (created_at as the start reference)
-    let createdDate = null;
-    if (t.created_at) {
-      const d = new Date(t.created_at);
-      if (!isNaN(d)) createdDate = new Date(d.getFullYear(), d.getMonth(), 1);
-    }
-
-    // Get due date (end reference)
-    let dueDate = null;
-    if (t.due_date) {
-      const d = new Date(t.due_date);
-      if (!isNaN(d)) dueDate = new Date(d.getFullYear(), d.getMonth(), 1);
-    }
-
-    // A task is visible in the viewed month if:
-    // 1. It spans the viewed month: created <= viewMonth AND due >= viewMonth
-    // 2. It was created this month (no due date)
-    // 3. It's a past incomplete task rolling over (due < viewMonth, not done)
-    const taskStart = createdDate;
-    const taskEnd   = dueDate ?? createdDate; // if no due date, treat as single-month task
-
-    if (!taskStart) return false; // no date info at all, hide it
-
-    const spans      = taskStart <= viewStart && taskEnd >= viewStart;
-    const createdHere = taskStart >= viewStart && taskStart <= viewEnd;
-    const isRollover  = taskEnd < viewStart && (t.status === 'todo' || t.status === 'inprog');
-
-    const isMatch = spans || createdHere || isRollover;
-    if (!isMatch) return false;
+    if (!isTaskVisibleInMonth(t, viewYear, viewMonth)) return false;
 
     // Apply active filter (priority / status)
     if (activeFilter !== 'all') {
@@ -984,10 +931,17 @@ async function loadPanel(rowKey) {
 
 // ── SUBTASKS (with drag-to-reorder) ──────────────────────────────────────────
 function renderSubs(rowKey, subs) {
-  const taskId  = String(rowKey).split('_')[0];
-  const task    = allTasks.find(t => t.id == taskId);
-  const canEdit = isAdmin || (task && currentUser.owner_code === task.owner);
-  const el      = document.getElementById('sub-list-' + rowKey);
+  const sep      = rowKey.indexOf('_');
+  const taskId   = rowKey.slice(0, sep);
+  const assignee = rowKey.slice(sep + 1);          // owner code for this column, e.g. 'A'
+  const task     = allTasks.find(t => t.id == taskId);
+  // Allow editing if admin, the task owner, or any listed assignee on this column
+  const taskAssignees = (task && (task.assignees || [task.owner])) || [];
+  const canEdit  = isAdmin
+                || (task && currentUser.owner_code === task.owner)
+                || (task && taskAssignees.includes(currentUser.owner_code)
+                         && currentUser.owner_code === assignee);
+  const el       = document.getElementById('sub-list-' + rowKey);
 
   if (!subs.length) {
     el.innerHTML = '<p style="font-size:12px;color:var(--text3);padding:6px 0">No sub-tasks yet.</p>';
@@ -995,7 +949,7 @@ function renderSubs(rowKey, subs) {
   }
 
   el.innerHTML = subs.map(s => {
-    const isDone       = Number(s.is_done) === 1;
+    const isDone = Number(s.is_done) === 1;
     const isMilestone  = Number(s.milestone) === 1;
 
     let dependsOn = [];
@@ -1028,12 +982,13 @@ function renderSubs(rowKey, subs) {
         <input type="checkbox" class="sub-cb"
                ${isDone ? 'checked' : ''}
                ${canEdit ? '' : 'disabled'}
-               onchange="toggleSub(${s.id}, '${rowKey}', this)">
+               data-subtask-id="${s.id}"
+               onchange="toggleSub('${s.id}', '${rowKey}', this)">
       </div>
       <div class="sub-item-body">
         <div class="sub-item-top">
           <label class="sub-label ${isDone ? 'done-lbl' : ''}">${esc(s.label)}</label>
-          ${canEdit ? `<button class="sub-delete" onclick="deleteSubTask(${s.id}, '${rowKey}'); event.stopPropagation()">×</button>` : ''}
+          ${canEdit ? `<button class="sub-delete" onclick="deleteSubTask('${s.id}', '${rowKey}'); event.stopPropagation()">×</button>` : ''}
         </div>
         ${hasMetaRow ? datePills : ''}
       </div>
@@ -1106,15 +1061,53 @@ async function addSubTask(rowKey) {
 }
 
 async function toggleSub(subId, rowKey, cb) {
-  const taskId = String(rowKey).split('_')[0];
+  const sep    = rowKey.indexOf('_');
+  const taskId = rowKey.slice(0, sep);          // mysql_id, e.g. '109'
+  const assignee = rowKey.slice(sep + 1);       // owner code, e.g. 'A'
   const val = cb.checked ? 1 : 0;
-  await fetch(API + 'subtasks.php?id=' + subId, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ is_done: val, task_id: taskId })
-  });
+  const prevChecked = !cb.checked;
+  try {
+    const res = await fetch(API + 'subtasks.php?id=' + subId, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ is_done: val, task_id: taskId, assignee })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: 'HTTP ' + res.status }));
+      cb.checked = prevChecked;
+      showToast('Error: ' + (err.error || res.status));
+      return;
+    }
+  } catch (e) {
+    cb.checked = prevChecked;
+    showToast('Network error saving subtask');
+    console.error('[toggleSub]', e);
+    return;
+  }
+  // ── Optimistic in-memory update ──────────────────────────────────────────
+  // Shared completion: one tick = done for all owners.
   const task = allTasks.find(t => t.id == taskId);
-  if (task) task.sub_done = parseInt(task.sub_done || 0) + (val ? 1 : -1);
+  if (task) {
+    const taskAssignees = task.assignees || [task.owner];
+    const sub = (task.subtasks || []).find(s => String(s.id) === String(subId));
+    if (sub) {
+      const prevGlobalDone = Number(sub.is_done) === 1;
+      sub.is_done = val ? 1 : 0;
+      if (!!val !== prevGlobalDone) {
+        task.sub_done = Math.max(0, parseInt(task.sub_done || 0) + (val ? 1 : -1));
+      }
+    }
+    // Update progress for all assignees since completion is shared
+    if (task.user_progress) {
+      taskAssignees.forEach(a => {
+        if (task.user_progress[a]) {
+          task.user_progress[a].done = Math.max(
+            0, (parseInt(task.user_progress[a].done) || 0) + (val ? 1 : -1)
+          );
+        }
+      });
+    }
+  }
   const label = cb.nextElementSibling;
   if (label) label.classList.toggle('done-lbl', cb.checked);
   updateTaskMeta(rowKey);
@@ -1203,7 +1196,14 @@ async function changeStatus(id, sel) {
     body: JSON.stringify({ status: newStatus })
   });
   const task = allTasks.find(t => t.id == id);
-  if (task) task.status = newStatus;
+  if (task) {
+    task.status = newStatus;
+    if (newStatus === 'done') {
+      task.completed_at = new Date().toISOString();
+    } else {
+      task.completed_at = null;
+    }
+  }
 
   // ── Auto-tick all subtasks when marking as Done ──────────────────────────
   if (newStatus === 'done') {
@@ -1216,7 +1216,7 @@ async function changeStatus(id, sel) {
         fetch(API + 'subtasks.php?id=' + s.id, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ is_done: 1 })
+          body: JSON.stringify({ is_done: 1, task_id: id })
         })
       ));
       if (task) {
@@ -1282,7 +1282,6 @@ function tmToggleOwnerChip(code) {
     selectedOwners = [code];
   } else {
     if (selectedOwners.includes(code)) {
-      if (selectedOwners.length === 1) return;
       selectedOwners = selectedOwners.filter(c => c !== code);
     } else {
       selectedOwners.push(code);
@@ -1326,7 +1325,7 @@ function tmRenderSubtasks() {
         ${dueDate ? `<span class="tm-pill ${overdue ? 'tm-pill-overdue' : 'tm-pill-due'}">⏱ ${tmFormatDate(dueDate)}${overdue ? ' 🔴' : ''}</span>` : ''}
         ${isMilestone ? `<span class="tm-pill-dot"></span><span class="tm-pill tm-pill-ms">🏁 Milestone</span>` : ''}
         ${dependsOn.map(dep => {
-          const depSub = subs.find(sb => sb.id == dep);
+          const depSub = subs.find(sb => String(sb.id) === String(dep));
           const depName = depSub ? depSub.label : String(dep);
           return `<span class="tm-pill-dot"></span><span class="tm-pill tm-pill-dep">⤷ ${esc(depName)}</span>`;
         }).join('')}
@@ -1353,10 +1352,10 @@ function tmRenderSubtasks() {
  
       const depChecklist = siblingOpts.length
       ? siblingOpts.map(sb => {
-          const checked = dependsOn.map(Number).includes(Number(sb.id));
+          const checked = dependsOn.map(String).includes(String(sb.id));
           return `<label class="tm-dep-opt">
                     <input type="checkbox" ${checked ? 'checked' : ''}
-                      onchange="tmToggleDep(${i}, ${sb.id}, this.checked)">
+                      onchange="tmToggleDep(${i}, '${String(sb.id)}', this.checked)">
                     <span class="tm-dep-name">${esc(sb.label)}</span>
                   </label>`;
         }).join('')
@@ -1442,14 +1441,30 @@ function tmDetailClose() {
 function tmDetailChange(idx) {
   const s = window.pendingSubtasks[idx];
   if (!s) return;
+
+  const oldDue = s.due_date;
   s.start_date = document.getElementById('tm-start-' + idx)?.value || null;
   s.due_date   = document.getElementById('tm-due-'   + idx)?.value || null;
   s.milestone  = document.getElementById('tm-ms-'    + idx)?.checked || false;
-  // re-render pills only (don't close editor)
-  const pillWrap = document.querySelector(`#tm-sub-${idx} .tm-meta-row`);
-  // Re-render the whole item to refresh pills
-  tmRenderSubtasks();
-  // Re-open the detail panel
+
+  // Auto-cascade subsequent scheduled subtasks when due date changes
+  const newDue = s.due_date;
+  if (oldDue && newDue && oldDue !== newDue) {
+    const affected = window.pendingSubtasks.slice(idx + 1).filter(sub => sub.due_date || sub.start_date);
+    if (affected.length > 0) {
+      const preSnap = window.pendingSubtasks.map(sub => Object.assign({}, sub));
+      window.pendingSubtasks = cascadeSubtaskDates(window.pendingSubtasks, idx, oldDue, newDue);
+      const delta = daysDifference(oldDue, newDue);
+      const absDelta = Math.abs(delta);
+      const dayWord  = absDelta === 1 ? 'day' : 'days';
+      showActionToast(
+        `${affected.length} subtask${affected.length > 1 ? 's' : ''} shifted ${delta > 0 ? '+' : ''}${delta} ${dayWord}.`,
+        'Undo',
+        () => { window.pendingSubtasks = preSnap; tmExpandedIdx = idx; tmRenderSubtasks(); }
+      );
+    }
+  }
+
   tmExpandedIdx = idx;
   tmRenderSubtasks();
 }
@@ -1458,11 +1473,11 @@ function tmToggleDep(subIdx, depId, checked) {
   const s = window.pendingSubtasks[subIdx];
   if (!s) return;
   if (!Array.isArray(s.depends_on)) s.depends_on = [];
-  depId = Number(depId);
+  depId = String(depId);
   if (checked) {
-    if (!s.depends_on.includes(depId)) s.depends_on.push(depId);
+    if (!s.depends_on.map(String).includes(depId)) s.depends_on.push(depId);
   } else {
-    s.depends_on = s.depends_on.filter(d => d !== depId);
+    s.depends_on = s.depends_on.filter(d => String(d) !== depId);
   }
   // re-render to update pills, keep editor open
   tmExpandedIdx = subIdx;
@@ -1500,7 +1515,7 @@ function tmDeleteSub(idx) {
   window.pendingSubtasks.splice(idx, 1);
   window.pendingSubtasks.forEach(s => {
     if (Array.isArray(s.depends_on)) {
-      s.depends_on = s.depends_on.filter(d => d !== deletedId);
+      s.depends_on = s.depends_on.filter(d => String(d) !== String(deletedId));
     }
   });
   if (tmExpandedIdx >= window.pendingSubtasks.length) tmExpandedIdx = -1;
@@ -1514,7 +1529,7 @@ function tmAddSub() {
   if (!val) return;
   window.pendingSubtasks = window.pendingSubtasks || [];
   window.pendingSubtasks.push({
-    id:         Date.now(),
+    id:         String(Date.now()),
     label:      val,
     owners:     [...(selectedOwners || [])],
     start_date: null,
@@ -1587,6 +1602,7 @@ document.getElementById('tm-ai-btn').addEventListener('click', async () => {
     document.getElementById('tm-cat').value      = data.category    || '';
     document.getElementById('tm-req').value      = data.requested_by|| '';
     document.getElementById('tm-scope').value    = data.scope       || '';
+    document.getElementById('tm-start').value    = data.start_date  || '';
     document.getElementById('tm-due').value      = data.due_date    || '';
  
     if (data.owner && (allOwners || []).some(o => o.owner_code === data.owner)) {
@@ -1606,7 +1622,7 @@ document.getElementById('tm-ai-btn').addEventListener('click', async () => {
         start_date: s.start_date || null,
         due_date:   s.due_date   || null,
         milestone:  !!s.milestone,
-        depends_on: Array.isArray(s.depends_on) ? s.depends_on.map(Number) : []
+        depends_on: Array.isArray(s.depends_on) ? s.depends_on.map(String) : []
       };
     });
  
@@ -1631,6 +1647,7 @@ function tmOpenAdd() {
   document.getElementById('tm-req').value      = '';
   document.getElementById('tm-priority').value = 'med';
   document.getElementById('tm-status').value   = 'todo';
+  document.getElementById('tm-start').value    = '';
   document.getElementById('tm-due').value      = '';
   document.getElementById('tm-ai-input').value = '';
   document.getElementById('tm-delete-btn').classList.add('hidden');
@@ -1653,13 +1670,14 @@ async function tmOpenEdit(id) {
   document.getElementById('tm-req').value      = t.requested_by || '';
   document.getElementById('tm-priority').value = t.priority     || 'med';
   document.getElementById('tm-status').value   = t.status       || 'todo';
+  document.getElementById('tm-start').value    = t.start_date   || '';
   document.getElementById('tm-due').value      = t.due_date     || '';
   document.getElementById('tm-ai-input').value = '';
   document.getElementById('tm-delete-btn').classList.remove('hidden');
   selectedOwners = t.assignees || [t.owner];
   // Populate pendingSubtasks from existing subtasks
   window.pendingSubtasks = (t.subtasks || []).map(s => {
-    let dependsOn = Array.isArray(s.depends_on) ? s.depends_on.map(Number).filter(Boolean) : [];
+    let dependsOn = Array.isArray(s.depends_on) ? s.depends_on.map(String).filter(Boolean) : [];
     return {
       id:         s.id,
       label:      s.label      || '',
@@ -1692,15 +1710,15 @@ document.getElementById('tm-save-btn').addEventListener('click', async () => {
   const requested_by = document.getElementById('tm-req').value.trim() || null;
   const priority     = document.getElementById('tm-priority').value;
   const status       = document.getElementById('tm-status').value;
+  const start_date   = document.getElementById('tm-start').value || null;
   const due_date     = document.getElementById('tm-due').value || null;
   const subs         = window.pendingSubtasks || [];
 
   if (!name || !scope || !category) { showToast('Fill in all required fields'); return; }
-  if (!selectedOwners.length)        { showToast('Please select at least one owner'); return; }
 
   // ── EDIT ──────────────────────────────────────────────────────
   if (id) {
-    const body = { owner: selectedOwners[0], name, scope, category, priority, status, due_date, requested_by };
+    const body = { owner: selectedOwners[0], name, scope, category, priority, status, start_date, due_date, requested_by };
     const r = await fetch(API + 'tasks.php?id=' + id, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
     });
@@ -1774,7 +1792,7 @@ document.getElementById('tm-save-btn').addEventListener('click', async () => {
 
   showToast('Saving task…');
 
-  const taskBody = { assignees: owners, name, scope, category, priority, status, due_date, requested_by };
+  const taskBody = { assignees: owners, name, scope, category, priority, status, start_date, due_date, requested_by };
   const r = await fetch(API + 'tasks.php', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(taskBody)
   });
@@ -1783,8 +1801,8 @@ document.getElementById('tm-save-btn').addEventListener('click', async () => {
   if (d.id) {
     const idToDbId = {};
     for (const sub of subs) {
-      const epochId      = sub.id || null;
-      const resolvedDeps = (sub.depends_on || []).map(dep => idToDbId[dep] || null).filter(Boolean);
+      const tempId       = sub.id != null ? String(sub.id) : null;
+      const resolvedDeps = (sub.depends_on || []).map(dep => idToDbId[String(dep)] || null).filter(Boolean);
       const res = await fetch(API + 'subtasks.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1799,7 +1817,7 @@ document.getElementById('tm-save-btn').addEventListener('click', async () => {
         })
       });
       const saved = await res.json();
-      if (saved.id && epochId !== null) idToDbId[epochId] = saved.id;
+      if (saved.id && tempId !== null) idToDbId[tempId] = saved.id;
     }
   }
 
@@ -1872,113 +1890,56 @@ function renderMonthView() {
   document.getElementById('mv-label').textContent = `${MONTH_NAMES[mvMonth]} ${mvYear}`;
 
   const container = document.getElementById('month-content');
-  const buckets = {}; // { 'YYYY-MM': { due: [], created: [] } }
+  const tasks = allTasks.filter(t => isTaskVisibleInMonth(t, mvYear, mvMonth));
 
-  allTasks.forEach(t => {
-    // Created bucket
-    if (t.created_at) {
-      const d = new Date(t.created_at);
-      if (!isNaN(d)) {
-        const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
-        if (!buckets[key]) buckets[key] = { due: [], created: [] };
-        buckets[key].created.push(t);
-      }
-    }
-    // Due bucket
-    if (t.due_date) {
-      const d = new Date(t.due_date);
-      if (!isNaN(d)) {
-        const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
-        if (!buckets[key]) buckets[key] = { due: [], created: [] };
-        buckets[key].due.push(t);
-      }
-    }
-  });
-
-  // Always include the currently viewed month even if empty
-  const currentKey = `${mvYear}-${String(mvMonth+1).padStart(2,'0')}`;
-  if (!buckets[currentKey]) buckets[currentKey] = { due: [], created: [] };
-
-  // Sort bucket keys
-  const sortedKeys = Object.keys(buckets).sort();
-
-  if (!sortedKeys.length) {
-    container.innerHTML = '<div class="empty-state">No tasks with dates yet.</div>';
+  if (!tasks.length) {
+    container.innerHTML = '<div class="empty-state">No tasks active in this month.</div>';
     return;
   }
 
-  container.innerHTML = sortedKeys.map(key => {
-    const [y, m] = key.split('-').map(Number);
-    const monthName = MONTH_NAMES[m - 1];
-    const isCurrent = key === currentKey;
-    const bucket = buckets[key];
+  const dueThisMonth = [], activeOther = [];
+  let done = 0;
+  for (const t of tasks) {
+    if (t.status === 'done') done++;
+    const d = t.due_date && new Date(t.due_date);
+    if (d && d.getFullYear() === mvYear && d.getMonth() === mvMonth) dueThisMonth.push(t);
+    else activeOther.push(t);
+  }
+  const total = tasks.length;
+  const pct   = total ? Math.round(done / total * 100) : 0;
 
-    // Stats
-    const dueTotal  = bucket.due.length;
-    const dueDone   = bucket.due.filter(t => t.status === 'done').length;
-    const dueInprog = bucket.due.filter(t => t.status === 'inprog').length;
-    const dueTodo   = bucket.due.filter(t => t.status === 'todo').length;
-
-    const createdTotal  = bucket.created.length;
-    const createdDone   = bucket.created.filter(t => t.status === 'done').length;
-
-    // Due task pills
-    const duePills = bucket.due.length ? `
-      <div class="mv-task-grid">
-        ${bucket.due.map(t => mvTaskPill(t, 'due')).join('')}
-      </div>` : `<p class="mv-empty-note">No tasks due this month.</p>`;
-
-    // Created task pills
-    const createdPills = bucket.created.length ? `
-      <div class="mv-task-grid">
-        ${bucket.created.map(t => mvTaskPill(t, 'created')).join('')}
-      </div>` : `<p class="mv-empty-note">No tasks created this month.</p>`;
-
-    // Progress bar for due tasks
-    const pct = dueTotal ? Math.round(dueDone / dueTotal * 100) : 0;
-    const progressBar = dueTotal ? `
-      <div class="mv-progress-wrap">
-        <div class="mv-progress-track">
-          <div class="mv-progress-fill" style="width:${pct}%"></div>
-        </div>
-        <span class="mv-progress-label">${pct}% done</span>
-      </div>` : '';
-
-    return `
-    <div class="mv-month-block${isCurrent ? ' mv-current' : ''}" id="mv-block-${key}">
+  container.innerHTML = `
+    <div class="mv-month-block mv-current">
       <div class="mv-month-hd">
         <div class="mv-month-title">
-          ${isCurrent ? '<span class="mv-now-dot"></span>' : ''}
-          <span class="mv-month-name">${monthName}</span>
-          <span class="mv-month-year">${y}</span>
+          <span class="mv-now-dot"></span>
+          <span class="mv-month-name">${MONTH_NAMES[mvMonth]}</span>
+          <span class="mv-month-year">${mvYear}</span>
         </div>
         <div class="mv-month-stats">
-          ${dueTotal ? `<span class="mv-stat"><span class="mv-stat-num">${dueDone}/${dueTotal}</span> due done</span>` : ''}
-          ${createdTotal ? `<span class="mv-stat"><span class="mv-stat-num">${createdTotal}</span> created</span>` : ''}
+          <span class="mv-stat"><span class="mv-stat-num">${done}/${total}</span> done</span>
         </div>
       </div>
-      ${progressBar}
+      <div class="mv-progress-wrap">
+        <div class="mv-progress-track"><div class="mv-progress-fill" style="width:${pct}%"></div></div>
+        <span class="mv-progress-label">${pct}% done</span>
+      </div>
       <div class="mv-sections">
+        ${dueThisMonth.length ? `
         <div class="mv-section">
-          <div class="mv-section-label">
-            Due this month
-            <span class="mv-section-count">${dueTotal}</span>
-          </div>
-          ${duePills}
-        </div>
+          <div class="mv-section-label">Due this month <span class="mv-section-count">${dueThisMonth.length}</span></div>
+          <div class="mv-task-grid">${dueThisMonth.map(t => mvTaskPill(t)).join('')}</div>
+        </div>` : ''}
+        ${activeOther.length ? `
         <div class="mv-section">
-          <div class="mv-section-label">
-            Created this month
-            <span class="mv-section-count">${createdTotal}</span>
-          </div>
-          ${createdPills}
-        </div>
+          <div class="mv-section-label">Also active this month <span class="mv-section-count">${activeOther.length}</span></div>
+          <div class="mv-task-grid">${activeOther.map(t => mvTaskPill(t)).join('')}</div>
+        </div>` : ''}
       </div>
     </div>`;
-  }).join('');
 }
 
-function mvTaskPill(t, mode) {
+function mvTaskPill(t) {
   const statusClass = t.status === 'done' ? 'mvp-done' : t.status === 'inprog' ? 'mvp-inprog' : 'mvp-todo';
   const priDot = t.priority === 'high' ? '🔴' : t.priority === 'med' ? '🟡' : '🟢';
   const ownerObj = allOwners.find(o => o.owner_code === t.owner);

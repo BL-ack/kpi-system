@@ -35,3 +35,6 @@ node_modules/
 Thumbs.db
 .vscode/
 *.swp
+
+# Ignore docs/ if it contains generated files or internal documentation not meant for public sharing
+docs/

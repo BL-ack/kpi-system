@@ -235,9 +235,15 @@ class DocumentRef
 
     public function update(array $updates): void
     {
-        // Split into regular updates and increment transforms
-        $regular    = [];
+        // Split into regular updates and increment transforms.
+        // Dotted paths (e.g. "completion.ALI") must be expanded into a nested PHP
+        // array so encodeFields produces the correct mapValue structure.
+        // The original dotted strings are kept separately for the updateMask field
+        // paths, which Firestore requires in dot-notation form.
+        $nested     = [];   // nested array for document body
+        $fieldPaths = [];   // dotted paths for updateMask
         $transforms = [];
+
         foreach ($updates as $u) {
             $path = $u['path'];
             $val  = $u['value'];
@@ -247,21 +253,19 @@ class DocumentRef
                     'increment' => $this->db->encodeValue($val->amount),
                 ];
             } else {
-                $regular[$path] = $val;
+                $this->setNestedPath($nested, explode('.', $path), $val);
+                $fieldPaths[] = $path;
             }
         }
 
-        // Full resource name needed for commit transforms
         $resourceName = $this->resourceName();
-
         $writes = [];
 
-        if ($regular) {
-            $fields    = $this->db->encodeFields($regular);
-            $fieldMask = ['fieldPaths' => array_keys($regular)];
-            $writes[]  = [
-                'update'           => ['name' => $resourceName, 'fields' => $fields],
-                'updateMask'       => $fieldMask,
+        if ($nested) {
+            $fields   = $this->db->encodeFields($nested);
+            $writes[] = [
+                'update'     => ['name' => $resourceName, 'fields' => $fields],
+                'updateMask' => ['fieldPaths' => $fieldPaths],
             ];
         }
 
@@ -275,17 +279,36 @@ class DocumentRef
         }
 
         if (count($writes) === 1 && isset($writes[0]['update'])) {
-            // Simple PATCH is fine for regular-only updates
-            $paths = implode('&', array_map(
-                fn($p) => 'updateMask.fieldPaths=' . rawurlencode($p),
-                array_keys($regular)
+            // Simple PATCH for regular-only updates
+            $qs = implode('&', array_map(
+                fn($p) => 'updateMask.fieldPaths=' . $p,   // dots must NOT be percent-encoded
+                $fieldPaths
             ));
-            $this->db->request('PATCH', $this->url . '?' . $paths,
-                ['fields' => $this->db->encodeFields($regular)]);
+            $resp = $this->db->request('PATCH', $this->url . '?' . $qs,
+                ['fields' => $this->db->encodeFields($nested)]);
+            if (isset($resp['error'])) {
+                throw new \RuntimeException('Firestore PATCH error: ' . ($resp['error']['message'] ?? json_encode($resp['error'])));
+            }
         } else {
-            // Use commit API for transforms (or mixed)
             $commitUrl = preg_replace('#/documents/.*$#', '/documents:commit', $this->url);
-            $this->db->request('POST', $commitUrl, ['writes' => $writes]);
+            $resp = $this->db->request('POST', $commitUrl, ['writes' => $writes]);
+            if (isset($resp['error'])) {
+                throw new \RuntimeException('Firestore commit error: ' . ($resp['error']['message'] ?? json_encode($resp['error'])));
+            }
+        }
+    }
+
+    // Expand a dotted path into a nested array.
+    // e.g. setNestedPath($arr, ['completion','ALI'], true)
+    //      => $arr['completion']['ALI'] = true
+    private function setNestedPath(array &$arr, array $keys, mixed $value): void
+    {
+        $key = array_shift($keys);
+        if (empty($keys)) {
+            $arr[$key] = $value;
+        } else {
+            if (!isset($arr[$key]) || !is_array($arr[$key])) $arr[$key] = [];
+            $this->setNestedPath($arr[$key], $keys, $value);
         }
     }
 

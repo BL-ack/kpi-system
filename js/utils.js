@@ -12,6 +12,19 @@ function showToast(msg) {
   toastTimer = setTimeout(() => el.classList.remove('show'), 2500);
 }
 
+/** Show a toast with an action button (e.g. Undo). actionFn is called if the button is clicked. */
+function showActionToast(msg, actionLabel, actionFn) {
+  const el = document.getElementById('toast');
+  el.innerHTML = esc(msg) + ' <button class="toast-action-btn">' + esc(actionLabel) + '</button>';
+  el.querySelector('.toast-action-btn').addEventListener('click', () => {
+    el.classList.remove('show');
+    actionFn();
+  });
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 5000);
+}
+
 // ── COPY TASK TO CLIPBOARD ───────────────────────────────────────────────────────────────────
 async function copyTaskToClipboard(taskId) {
   const r = await fetch(API + 'tasks.php?id=' + taskId);

@@ -27,9 +27,13 @@ if ($method === 'GET') {
             if ($doc->exists()) {
                 $s = fs_to_array($doc);
                 $s['id'] = $doc->id();
-                // Expose viewer's own completion as is_done for the frontend
-                if (!empty($s['completion']) && $viewerCode) {
-                    $s['is_done'] = (bool)($s['completion'][$viewerCode] ?? false);
+                // Legacy migration on read: old docs store per-user completion maps with
+                // is_done=false until ALL owners tick. Treat any single true entry as done
+                // so pre-migration data remains visible under the new shared model.
+                if (!($s['is_done'] ?? false) && !empty($s['completion']) && is_array($s['completion'])) {
+                    if (in_array(true, $s['completion'], true)) {
+                        $s['is_done'] = true;
+                    }
                 }
                 // Filter out private subtasks that don't belong to this viewer (non-admin)
                 if (!empty($s['private_owner']) && $_SESSION['role'] !== 'admin'
@@ -124,9 +128,7 @@ if ($method === 'POST') {
     foreach (['name', 'scope', 'category', 'priority'] as $f) {
         if (empty($input[$f])) json_out(['error' => "Field '$f' is required"], 400);
     }
-    if (empty($assignees)) json_out(['error' => 'At least one assignee is required'], 400);
-
-    $primaryOwner  = $assignees[0];
+    $primaryOwner  = $assignees[0] ?? null;
     $userProgress  = array_fill_keys($assignees, ['done' => 0, 'total' => 0]);
 
     $newId = fs_next_id('tasks');
@@ -144,7 +146,9 @@ if ($method === 'POST') {
         'priority'      => $input['priority'],
         'status'        => $input['status'] ?? 'todo',
         'requested_by'  => $input['requested_by'] ?? null,
+        'start_date'    => fs_date($input['start_date'] ?? null),
         'due_date'      => fs_date($input['due_date'] ?? null),
+        'completed_at'  => null,
         'trashed'       => false,
         'trashed_at'    => null,
         'sub_total'     => 0,
@@ -205,7 +209,7 @@ if ($method === 'PUT') {
         $allowedFields = ['status'];
     } else {
         $allowedFields = ['name', 'scope', 'category', 'priority', 'status',
-                          'requested_by', 'due_date', 'owner', 'assignees', 'trashed', 'trashed_at'];
+                          'requested_by', 'start_date', 'due_date', 'owner', 'assignees', 'trashed', 'trashed_at'];
     }
 
     $updates = [['path' => 'updated_at', 'value' => fs_server_time()]];
@@ -213,7 +217,7 @@ if ($method === 'PUT') {
     foreach ($allowedFields as $f) {
         if (!array_key_exists($f, $input)) continue;
         $v = $input[$f];
-        if ($f === 'due_date' || $f === 'trashed_at') {
+        if ($f === 'start_date' || $f === 'due_date' || $f === 'trashed_at') {
             $v = $v ? fs_date($v) : null;
         } elseif ($f === 'trashed') {
             $v = (bool)$v;
@@ -225,10 +229,19 @@ if ($method === 'PUT') {
         $updates[] = ['path' => $f, 'value' => $v];
     }
 
+    // Track completed_at server-side when status transitions to/from done
+    $prevStatus = $existing['status'] ?? null;
+    if (isset($input['status']) && $input['status'] !== $prevStatus) {
+        if ($input['status'] === 'done') {
+            $updates[] = ['path' => 'completed_at', 'value' => fs_server_time()];
+        } elseif ($prevStatus === 'done') {
+            $updates[] = ['path' => 'completed_at', 'value' => null];
+        }
+    }
+
     $firestore->collection('tasks')->document((string)$id)->update($updates);
 
     // Log status changes
-    $prevStatus = $existing['status'] ?? null;
     if (isset($input['status']) && $input['status'] !== $prevStatus) {
         $firestore->collection('activity_log')->newDocument()->set([
             'task_id'    => (string)$id,
