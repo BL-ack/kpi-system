@@ -18,9 +18,11 @@ async function openGanttChart(taskId) {
       byCode[u.owner_code] = { uid: u.owner_code, displayName: u.name, initials: u.owner_code, photoURL: null };
     });
 
-    // Each subtask's completion map keys = assigned owner_codes; resolve all to user objects
+    // Resolve subtask assignees: private_owners array (new) or private_owner string (legacy)
     subtasks.forEach(s => {
-      const codes = Object.keys(s.completion || {});
+      const codes = Array.isArray(s.private_owners) && s.private_owners.length
+        ? s.private_owners
+        : (s.private_owner ? [s.private_owner] : Object.keys(s.completion || {}));
       s.assignedTo = codes.map(code => byCode[code] || { uid: code, displayName: code, initials: code, photoURL: null });
     });
 

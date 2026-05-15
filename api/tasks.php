@@ -36,8 +36,11 @@ if ($method === 'GET') {
                     }
                 }
                 // Filter out private subtasks that don't belong to this viewer (non-admin)
-                if (!empty($s['private_owner']) && $_SESSION['role'] !== 'admin'
-                    && $s['private_owner'] !== $viewerCode) {
+                $subPrivateOwners = !empty($s['private_owners']) && is_array($s['private_owners'])
+                    ? $s['private_owners']
+                    : (!empty($s['private_owner']) ? [$s['private_owner']] : []);
+                if (!empty($subPrivateOwners) && $_SESSION['role'] !== 'admin'
+                    && !in_array($viewerCode, $subPrivateOwners)) {
                     continue;
                 }
                 $task['subtasks'][] = $s;

@@ -1315,7 +1315,7 @@ function tmRenderSubtasks() {
     const dueDate    = s.due_date   || '';
     const isMilestone = !!s.milestone;
     const dependsOn  = Array.isArray(s.depends_on) ? s.depends_on : [];
-    const subOwners  = Array.isArray(s.owners) ? s.owners : (s.owner ? [s.owner] : selectedOwners);
+    const subOwners  = Array.isArray(s.owners) ? s.owners : [];
     const isExpanded = tmExpandedIdx === i;
     const overdue    = tmIsOverdue(dueDate);
  
@@ -1500,7 +1500,11 @@ function tmToggleSubOwner(idx, code) {
   const s = window.pendingSubtasks[idx];
   if (!s) return;
   if (!Array.isArray(s.owners)) s.owners = [];
-  s.owners = (s.owners.length === 1 && s.owners[0] === code) ? [] : [code];
+  if (s.owners.includes(code)) {
+    s.owners = s.owners.filter(c => c !== code);
+  } else {
+    s.owners.push(code);
+  }
   tmRenderSubtasks();
   if (tmExpandedIdx === idx) {
     tmExpandedIdx = idx; // keep open
@@ -1679,7 +1683,7 @@ async function tmOpenEdit(id) {
     return {
       id:         s.id,
       label:      s.label      || '',
-      owners:     s.private_owner ? [s.private_owner] : [],
+      owners:     Array.isArray(s.private_owners) && s.private_owners.length ? s.private_owners : (s.private_owner ? [s.private_owner] : []),
       start_date: s.start_date || null,
       due_date:   s.due_date   || null,
       milestone:  Number(s.milestone) === 1,
@@ -1752,7 +1756,7 @@ document.getElementById('tm-save-btn').addEventListener('click', async () => {
           due_date:    sub.due_date   || null,
           milestone:   !!sub.milestone,
           depends_on:  resolvedDeps.length ? resolvedDeps : null,
-          private_owner: sub.owners && sub.owners.length ? sub.owners[0] : null
+          private_owners: sub.owners && sub.owners.length ? sub.owners : null
         })
       });
       const saved = await res.json();
@@ -1773,7 +1777,7 @@ document.getElementById('tm-save-btn').addEventListener('click', async () => {
           due_date:     sub.due_date   || null,
           milestone:    sub.milestone ? 1 : 0,
           depends_on:   resolvedDeps.length ? resolvedDeps : null,
-          private_owner: sub.owners && sub.owners.length ? sub.owners[0] : null
+          private_owners: sub.owners && sub.owners.length ? sub.owners : null
         })
       });
     }));
@@ -1810,7 +1814,7 @@ document.getElementById('tm-save-btn').addEventListener('click', async () => {
           due_date:    sub.due_date   || null,
           milestone:   !!sub.milestone,
           depends_on:  resolvedDeps.length ? resolvedDeps : null,
-          private_owner: sub.owners && sub.owners.length ? sub.owners[0] : null
+          private_owners: sub.owners && sub.owners.length ? sub.owners : null
         })
       });
       const saved = await res.json();
@@ -2021,8 +2025,8 @@ async function ownerDrop(event, newOwner) {
   });
   const d = await r.json();
   if (d.success || d.id) {
-    updateKPIs(computeKPI(getTasksForCurrentFilter()));
     showToast('Task moved to ' + (getOwner(newOwner).name || newOwner) + ' ✓');
+    loadTasks();
   } else {
     // Revert on failure
     task.assignees = oldAssignees;

@@ -34,7 +34,7 @@ if ($method === 'PUT') {
         json_out(['error' => 'Not allowed'], 403);
     }
 
-    $allowed = ['is_done', 'sort_order', 'label', 'start_date', 'due_date', 'milestone', 'depends_on', 'private_owner'];
+    $allowed = ['is_done', 'sort_order', 'label', 'start_date', 'due_date', 'milestone', 'depends_on', 'private_owners'];
     $updates = [['path' => 'updated_at', 'value' => fs_server_time()]];
     // Use explicitly supplied assignee (e.g. admin ticking on behalf of an owner),
     // validated against the task's assignee list. Fall back to session owner_code.
@@ -59,9 +59,13 @@ if ($method === 'PUT') {
             $updates[] = ['path' => 'depends_on', 'value' => is_array($val) ? array_values(array_map('strval', $val)) : []];
         } elseif ($f === 'start_date' || $f === 'due_date') {
             $updates[] = ['path' => $f, 'value' => $input[$f] ? fs_date($input[$f]) : null];
-        } elseif ($f === 'private_owner') {
-            $v = $input[$f] ? strtoupper(trim($input[$f])) : null;
-            $updates[] = ['path' => 'private_owner', 'value' => $v];
+        } elseif ($f === 'private_owners') {
+            $v = null;
+            if (is_array($input[$f]) && !empty($input[$f])) {
+                $v = array_values(array_filter(array_map(fn($c) => strtoupper(trim((string)$c)), $input[$f])));
+                if (empty($v)) $v = null;
+            }
+            $updates[] = ['path' => 'private_owners', 'value' => $v];
         } else {
             $updates[] = ['path' => $f, 'value' => $input[$f]];
         }
@@ -122,15 +126,19 @@ if ($method === 'POST') {
     $newRef = $firestore->collection('tasks')->document((string)$taskId)
         ->collection('subtasks')->newDocument();
 
-    $privateOwner = isset($input['private_owner']) ? strtoupper(trim($input['private_owner'])) : null;
+    $privateOwners = null;
+    if (!empty($input['private_owners']) && is_array($input['private_owners'])) {
+        $privateOwners = array_values(array_filter(array_map(fn($c) => strtoupper(trim((string)$c)), $input['private_owners'])));
+        if (empty($privateOwners)) $privateOwners = null;
+    }
 
     $newRef->set([
-        'task_id'       => (string)$taskId,
-        'label'         => $label,
-        'is_done'       => false,
-        'completedBy'   => null,
-        'completedAt'   => null,
-        'private_owner' => $privateOwner ?: null,
+        'task_id'        => (string)$taskId,
+        'label'          => $label,
+        'is_done'        => false,
+        'completedBy'    => null,
+        'completedAt'    => null,
+        'private_owners' => $privateOwners,
         'sort_order'    => $order,
         'start_date'    => $startDate ? fs_date($startDate) : null,
         'due_date'      => $dueDate   ? fs_date($dueDate)   : null,
@@ -173,20 +181,26 @@ function _recalc_sub_counts($taskId): void {
 
     foreach ($docs as $doc) {
         if (!$doc->exists()) continue;
-        $data = $doc->data();
-        $privateOwner = $data['private_owner'] ?? null;
-        if ($privateOwner) {
-            // Private subtask: counts only toward that user's totals
-            if (isset($userDone[$privateOwner])) {
-                if ($data['is_done'] ?? false) $userDone[$privateOwner]++;
-            }
-            continue;
-        }
+        $data  = $doc->data();
+        $isDone = (bool)($data['is_done'] ?? false);
+
         $total++;
-        if ($data['is_done'] ?? false) {
-            $globalDone++;
-            foreach ($assignees as $oc) {
-                $userDone[$oc]++;  // shared: all assignees get credit
+        if ($isDone) $globalDone++;
+
+        // Resolve per-user assignees: private_owners array (new) or private_owner string (legacy)
+        $privateOwners = !empty($data['private_owners']) && is_array($data['private_owners'])
+            ? $data['private_owners']
+            : (!empty($data['private_owner']) ? [$data['private_owner']] : []);
+
+        if (!empty($privateOwners)) {
+            // Private subtask: credit only the assigned owners
+            foreach ($privateOwners as $po) {
+                if (isset($userDone[$po]) && $isDone) $userDone[$po]++;
+            }
+        } else {
+            // Shared subtask: all task assignees get credit
+            if ($isDone) {
+                foreach ($assignees as $oc) $userDone[$oc]++;
             }
         }
     }
