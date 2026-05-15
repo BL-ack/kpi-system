@@ -147,7 +147,11 @@ if ($method === 'POST') {
         'updated_at'    => fs_server_time(),
     ]);
 
-    _recalc_sub_counts($taskId);
+    // Atomic increment avoids runQuery timing issue (newly written doc may not be
+    // indexed yet, causing _recalc_sub_counts to return 0).
+    $firestore->collection('tasks')->document((string)$taskId)->update([
+        ['path' => 'sub_total', 'value' => new FirestoreIncrement(1)],
+    ]);
 
     json_out(['success' => true, 'id' => $newRef->id()], 201);
 }
