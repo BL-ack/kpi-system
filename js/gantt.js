@@ -535,11 +535,11 @@ body {
       ${task.due_date     ? `<span class="chip">Due: ${new Date(task.due_date).toLocaleDateString('en-MY',{day:'numeric',month:'short',year:'numeric'})}</span>` : ''}
     </div>
   </div>
-  ${!isSharedTask && task.owner ? `
+  ${!isSharedTask && task.members && task.members[0] ? `
   <div class="owner-display">
-    <span class="owner-avatar" style="background:${MEMBER_COLORS_DEF[0]}">${escHtml(getInitials(task.owner))}</span>
+    <span class="owner-avatar" style="background:${MEMBER_COLORS_DEF[0]}">${escHtml(getInitials(task.members[0]))}</span>
     <div class="owner-info">
-      <span class="owner-name">${escHtml(task.owner.displayName || '')}</span>
+      <span class="owner-name">${escHtml(task.members[0].displayName || '')}</span>
       <span class="owner-label">Task Owner</span>
     </div>
   </div>` : ''}

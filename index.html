@@ -653,7 +653,7 @@ function dueBadge(dueDate, status) {
 function renderOwnerChart(ownerCode) {
   // ── Use month-filtered tasks instead of all tasks ──
   const tasks = allTasks.filter(t => {
-  if (t.owner !== ownerCode) return false;
+  if (!(t.assignees || [t.owner]).includes(ownerCode)) return false;
   const now = new Date();
   return isTaskVisibleInMonth(t, selectedYear ?? now.getFullYear(), selectedMonth ?? now.getMonth());
   });
@@ -728,7 +728,7 @@ function filteredTasks(owner) {
     if (activeFilter !== 'all') {
       if (['high','med','low'].includes(activeFilter) && t.priority !== activeFilter) return false;
       if (['todo','inprog','done'].includes(activeFilter) && t.status !== activeFilter) return false;
-      if (allOwners.some(o => o.owner_code === activeFilter) && t.owner !== activeFilter) return false;
+      if (allOwners.some(o => o.owner_code === activeFilter) && !(t.assignees || [t.owner]).includes(activeFilter)) return false;
     }
 
     // Search filter
@@ -794,7 +794,7 @@ function render() {
       return;
     }
 
-    const canEdit = (t) => isAdmin || currentUser.owner_code === t.owner;
+    const canEdit = (t) => isAdmin || (t.assignees || [t.owner]).includes(currentUser.owner_code);
 
     // Separate non-done and done
     const activeTasks = tasks.filter(t => t.status !== 'done');
@@ -813,7 +813,7 @@ function render() {
       <div class="task-row${isDone ? ' task-row-done' : ''}" id="tr-${rowKey}">
         <div class="task-main" onclick="togglePanel('${rowKey}')" draggable="false">
         <span class="task-drag-handle" draggable="true"
-          ondragstart="taskDragStart(event,${t.id},'${esc(t.owner)}')"
+          ondragstart="taskDragStart(event,${t.id},'${esc(code)}')"
           ondragend="taskDragEnd(event)"
           onclick="event.stopPropagation()">⠿</span>
           <div class="task-info">
@@ -1230,7 +1230,7 @@ async function changeStatus(id, sel) {
   }
 
   updateKPIs(computeKPI(getTasksForCurrentFilter()));
-  if (task) renderOwnerChart(task.owner);
+  if (task) (task.assignees || [task.owner]).forEach(c => renderOwnerChart(c));
   render();
   showToast('Status updated');
 }
@@ -1498,11 +1498,7 @@ function tmToggleSubOwner(idx, code) {
   const s = window.pendingSubtasks[idx];
   if (!s) return;
   if (!Array.isArray(s.owners)) s.owners = [];
-  if (s.owners.includes(code)) {
-    s.owners = s.owners.filter(c => c !== code);
-  } else {
-    s.owners.push(code);
-  }
+  s.owners = (s.owners.length === 1 && s.owners[0] === code) ? [] : [code];
   tmRenderSubtasks();
   if (tmExpandedIdx === idx) {
     tmExpandedIdx = idx; // keep open
@@ -1531,7 +1527,7 @@ function tmAddSub() {
   window.pendingSubtasks.push({
     id:         String(Date.now()),
     label:      val,
-    owners:     [...(selectedOwners || [])],
+    owners:     [],
     start_date: null,
     due_date:   null,
     milestone:  false,
@@ -1681,9 +1677,7 @@ async function tmOpenEdit(id) {
     return {
       id:         s.id,
       label:      s.label      || '',
-      owners:     (s.completion && Object.keys(s.completion).length)
-                    ? Object.keys(s.completion)
-                    : (t.assignees || [t.owner]),
+      owners:     s.private_owner ? [s.private_owner] : [],
       start_date: s.start_date || null,
       due_date:   s.due_date   || null,
       milestone:  Number(s.milestone) === 1,
@@ -1756,7 +1750,7 @@ document.getElementById('tm-save-btn').addEventListener('click', async () => {
           due_date:    sub.due_date   || null,
           milestone:   !!sub.milestone,
           depends_on:  resolvedDeps.length ? resolvedDeps : null,
-          assigned_to: sub.owners && sub.owners.length ? sub.owners : null
+          private_owner: sub.owners && sub.owners.length ? sub.owners[0] : null
         })
       });
       const saved = await res.json();
@@ -1771,12 +1765,13 @@ document.getElementById('tm-save-btn').addEventListener('click', async () => {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          task_id:    id,
-          label:      sub.label || '',
-          start_date: sub.start_date || null,
-          due_date:   sub.due_date   || null,
-          milestone:  sub.milestone ? 1 : 0,
-          depends_on: resolvedDeps.length ? resolvedDeps : null
+          task_id:      id,
+          label:        sub.label || '',
+          start_date:   sub.start_date || null,
+          due_date:     sub.due_date   || null,
+          milestone:    sub.milestone ? 1 : 0,
+          depends_on:   resolvedDeps.length ? resolvedDeps : null,
+          private_owner: sub.owners && sub.owners.length ? sub.owners[0] : null
         })
       });
     }));
@@ -1813,7 +1808,7 @@ document.getElementById('tm-save-btn').addEventListener('click', async () => {
           due_date:    sub.due_date   || null,
           milestone:   !!sub.milestone,
           depends_on:  resolvedDeps.length ? resolvedDeps : null,
-          assigned_to: sub.owners && sub.owners.length ? sub.owners : null
+          private_owner: sub.owners && sub.owners.length ? sub.owners[0] : null
         })
       });
       const saved = await res.json();
@@ -2011,7 +2006,8 @@ async function ownerDrop(event, newOwner) {
   // Optimistic UI update
   const task = allTasks.find(t => t.id == taskId);
   if (!task) return;
-  task.owner = newOwner;
+  const oldAssignees = [...(task.assignees || [task.owner])];
+  task.assignees = [newOwner];
 
   render();
   showToast('Reassigning task…');
@@ -2019,7 +2015,7 @@ async function ownerDrop(event, newOwner) {
   const r = await fetch(API + 'tasks.php?id=' + taskId, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ owner: newOwner })
+    body: JSON.stringify({ assignees: [newOwner] })
   });
   const d = await r.json();
   if (d.success || d.id) {
@@ -2027,7 +2023,7 @@ async function ownerDrop(event, newOwner) {
     showToast('Task moved to ' + (getOwner(newOwner).name || newOwner) + ' ✓');
   } else {
     // Revert on failure
-    task.owner = oldOwner;
+    task.assignees = oldAssignees;
     render();
     showToast('Failed to reassign task');
   }

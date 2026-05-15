@@ -34,7 +34,7 @@ if ($method === 'PUT') {
         json_out(['error' => 'Not allowed'], 403);
     }
 
-    $allowed = ['is_done', 'sort_order', 'label', 'start_date', 'due_date', 'milestone', 'depends_on'];
+    $allowed = ['is_done', 'sort_order', 'label', 'start_date', 'due_date', 'milestone', 'depends_on', 'private_owner'];
     $updates = [['path' => 'updated_at', 'value' => fs_server_time()]];
     // Use explicitly supplied assignee (e.g. admin ticking on behalf of an owner),
     // validated against the task's assignee list. Fall back to session owner_code.
@@ -59,6 +59,9 @@ if ($method === 'PUT') {
             $updates[] = ['path' => 'depends_on', 'value' => is_array($val) ? array_values(array_map('strval', $val)) : []];
         } elseif ($f === 'start_date' || $f === 'due_date') {
             $updates[] = ['path' => $f, 'value' => $input[$f] ? fs_date($input[$f]) : null];
+        } elseif ($f === 'private_owner') {
+            $v = $input[$f] ? strtoupper(trim($input[$f])) : null;
+            $updates[] = ['path' => 'private_owner', 'value' => $v];
         } else {
             $updates[] = ['path' => $f, 'value' => $input[$f]];
         }
