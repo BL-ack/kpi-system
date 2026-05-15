@@ -580,9 +580,11 @@ async function applyDepartmentFilter() {
 
 // ── KPI ──────────────────────────────────────────────────────────────────────
 function computeKPI(tasks) {
-  const kpi = { total: tasks.length, todo: 0, inprog: 0, done: 0 };
+  const kpi = { total: 0, todo: 0, inprog: 0, done: 0 };
   tasks.forEach(t => {
-    if (kpi[t.status] !== undefined) kpi[t.status]++;
+    const weight = (t.assignees || [t.owner]).length || 1;
+    kpi.total += weight;
+    if (kpi[t.status] !== undefined) kpi[t.status] += weight;
   });
   return kpi;
 }
