@@ -501,6 +501,7 @@ function changeMonthFilter() {
     selectedYear = y;
     selectedMonth = m;
   }
+  updateKPIs(computeKPI(getTasksForCurrentFilter()));
   render();
 }
 
