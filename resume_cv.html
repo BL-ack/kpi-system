@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kai Ying Chan – Resume</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+    font-size: 8.8pt;
+    line-height: 1.45;
+    word-spacing: 0.08em;
+    color: #1c1c1c;
+    background: #e8e8e8;
+  }
+
+  .page {
+    width: 210mm;
+    min-height: 297mm;
+    background: #fff;
+    margin: 20px auto;
+    padding: 10mm 13mm 8mm;
+    box-shadow: 0 2px 20px rgba(0,0,0,.18);
+  }
+
+  /* ── Header ── */
+  .cv-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    border-bottom: 2px solid #1a56a5;
+    padding-bottom: 7px;
+    margin-bottom: 10px;
+  }
+  .cv-name  { font-size: 20pt; font-weight: 700; color: #0d1b3e; line-height: 1.1; }
+  .cv-title { font-size: 9.5pt; color: #1a56a5; font-weight: 600; margin-top: 2px; }
+  .cv-contacts { text-align: right; font-size: 8pt; color: #555; line-height: 1.7; }
+
+  /* ── Sections ── */
+  .cv-section { margin-bottom: 9px; }
+  .cv-section-title {
+    font-size: 7.5pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1.2px;
+    color: #1a56a5;
+    border-bottom: 1px solid #c8d8f0;
+    padding-bottom: 2px;
+    margin-bottom: 6px;
+  }
+
+  /* ── Summary ── */
+  .summary-text { color: #333; }
+
+  /* ── Skills ── */
+  .skills-grid {
+    display: grid;
+    grid-template-columns: 148px 1fr;
+    row-gap: 3px;
+    font-size: 8.5pt;
+  }
+  .skill-label { font-weight: 600; color: #333; }
+  .skill-value { color: #444; }
+
+  /* ── Experience ── */
+  .exp-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+  .exp-company { font-weight: 700; font-size: 9.5pt; color: #0d1b3e; }
+  .exp-dates   { font-size: 8pt; color: #777; white-space: nowrap; }
+  .exp-role    { font-size: 8.5pt; color: #1a56a5; font-weight: 600; margin-bottom: 5px; }
+  .exp-gap     { margin-top: 8px; }
+
+  ul.bullets { list-style: none; padding: 0; }
+  ul.bullets li {
+    padding-left: 11px;
+    position: relative;
+    margin-bottom: 2px;
+    font-size: 8.5pt;
+    color: #333;
+    line-height: 1.45;
+  }
+  ul.bullets li::before {
+    content: '▸';
+    position: absolute;
+    left: 0;
+    color: #1a56a5;
+    font-size: 7.5pt;
+    top: 1px;
+  }
+
+  /* ── Education ── */
+  .edu-row { display: flex; justify-content: space-between; align-items: baseline; }
+  .edu-degree      { font-weight: 700; font-size: 9pt; color: #0d1b3e; }
+  .edu-year        { font-size: 8pt; color: #777; }
+  .edu-institution { font-size: 8.5pt; color: #444; margin-top: 1px; }
+
+  /* ── Print ── */
+  @media print {
+    body { background: #fff; }
+    .page { width: 100%; margin: 0; box-shadow: none; padding: 9mm 12mm 7mm; }
+    .cv-header, .cv-section-title, ul.bullets li::before {
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <!-- ══ HEADER ══════════════════════════════════════════════════════════════ -->
+  <div class="cv-header">
+    <div>
+      <div class="cv-name">Kai Ying Chan</div>
+      <div class="cv-title">Software Developer</div>
+    </div>
+    <div class="cv-contacts">
+      chankaiying9@gmail.com &middot; +60163931826<br>
+      MNC Tech Solutions &middot; Malaysia
+    </div>
+  </div>
+
+  <!-- ══ SUMMARY ═══════════════════════════════════════════════════════════════ -->
+  <div class="cv-section">
+    <div class="cv-section-title">Professional Summary</div>
+    <p class="summary-text">
+      Software Developer with experience delivering API integrations, CRM reporting systems, and AI agent
+      solutions across multiple enterprise clients. Proven ability to own projects end-to-end — from technical
+      scoping and integration design through testing and production deployment — with a consistent delivery track record.
+    </p>
+  </div>
+
+  <!-- ══ SKILLS ═════════════════════════════════════════════════════════════════ -->
+  <div class="cv-section">
+    <div class="cv-section-title">Technical Skills</div>
+    <div class="skills-grid">
+      <span class="skill-label">Languages &amp; Frameworks</span>
+      <span class="skill-value">PHP, JavaScript, Java, SQL &middot; Spring Boot &middot; GitLab CI/CD</span>
+
+      <span class="skill-label">Platforms &amp; APIs</span>
+      <span class="skill-value">GoHighLevel (GHL / SJ360), ChatDaddy, OutPerform, AVANSER, Bukku, ProjectX</span>
+
+      <span class="skill-label">Communication APIs</span>
+      <span class="skill-value">Twilio (voice, SMS, webhooks) &middot; Macrokiosk SMS &middot; WhatsApp API</span>
+
+      <span class="skill-label">Cloud &amp; Infrastructure</span>
+      <span class="skill-value">AWS &middot; GCP (Firebase/Firestore, Cloud Run, Compute Engine, Maps API, Gemini API)</span>
+
+      <span class="skill-label">Reporting &amp; AI</span>
+      <span class="skill-value">Custom dashboard &amp; widget development, data aggregation &middot; AI agent training, Gemini API</span>
+    </div>
+  </div>
+
+  <!-- ══ PROFESSIONAL EXPERIENCE ════════════════════════════════════════════════ -->
+  <div class="cv-section">
+    <div class="cv-section-title">Professional Experience</div>
+
+    <div class="exp-header">
+      <span class="exp-company">MNC Tech Solutions</span>
+      <span class="exp-dates">Jan 2025 – Present</span>
+    </div>
+    <div class="exp-role">Software Developer</div>
+    <ul class="bullets">
+      <li>
+        Integrated third-party platform APIs (ChatDaddy, OutPerform, AVANSER, GHL) to fetch data from
+        client systems and push it into internal platforms, and built data visualisation widgets using
+        those APIs — with field mapping, retry logic, and duplicate handling for reliable real-time sync.
+      </li>
+      <li>
+        Integrated <strong>Twilio</strong> across multiple client subaccounts (number provisioning,
+        webhook routing, call-log ingestion) and delivered a full <strong>Macrokiosk SMS blasting
+        system</strong> with scheduling, batch send, and compliance controls.
+      </li>
+      <li>
+        Developed client-specific reporting dashboards covering lead conversion, sales pipeline, and
+        credit usage; extended reports with e-invoice status to meet compliance requirements.
+      </li>
+      <li>
+        Trained and maintained <strong>AI agents</strong> with curated FAQ knowledge bases; designed
+        a chatbot lead ingestion pipeline into ProjectX with tagging and field validation.
+      </li>
+      <li>
+        Migrated dashboard infrastructure and credit tracker from GoDaddy to <strong>AWS</strong>,
+        including infrastructure provisioning and a comprehensive transaction audit log.
+      </li>
+    </ul>
+  </div>
+
+  <!-- ══ INTERNSHIP EXPERIENCE ════════════════════════════════════════════════ -->
+  <div class="cv-section">
+    <div class="cv-section-title">Internship Experience</div>
+
+    <div class="exp-header">
+      <span class="exp-company">Berjaya Sompo Insurance Berhad</span>
+      <span class="exp-dates">Oct 2023 – Feb 2024</span>
+    </div>
+    <div class="exp-role">IT Services Department Intern</div>
+    <ul class="bullets">
+      <li>
+        Migrated legacy <strong>Java applications to Spring Boot</strong> and established
+        <strong>GitLab CI/CD pipelines</strong>, reducing manual deployment overhead.
+      </li>
+      <li>
+        Hardened system security by implementing HTTPS/SSL, enforcing MySQL access policies,
+        and adding API health-check endpoints and structured logging.
+      </li>
+      <li>
+        Built <strong>payment gateway simulators</strong> for B2B and individual transaction flows,
+        enabling QA testing without touching live payment systems.
+      </li>
+    </ul>
+
+    <div class="exp-header exp-gap">
+      <span class="exp-company">Pinnacle Analytics Sdn Bhd</span>
+      <span class="exp-dates">Jun 2022 – Dec 2022</span>
+    </div>
+    <div class="exp-role">Data Processing Intern</div>
+    <ul class="bullets">
+      <li>
+        Designed and scripted structured surveys in <strong>Dooblo STG Studio</strong> with
+        logical flow and skip-pattern validation to ensure data integrity at point of collection.
+      </li>
+      <li>
+        Analysed datasets with <strong>IBM SPSS</strong> (frequency, cross-tabulation, correlation)
+        to generate actionable client-facing insights.
+      </li>
+    </ul>
+  </div>
+
+  <!-- ══ EDUCATION ══════════════════════════════════════════════════════════════ -->
+  <div class="cv-section">
+    <div class="cv-section-title">Education</div>
+    <div class="edu-row">
+      <span class="edu-degree">Bachelor's Degree in Software Engineering</span>
+      <span class="edu-year">2020 – 2024</span>
+    </div>
+    <div class="edu-institution">Asia Pacific University of Technology and Innovation, Malaysia</div>
+  </div>
+
+</div>
+</body>
+</html>
